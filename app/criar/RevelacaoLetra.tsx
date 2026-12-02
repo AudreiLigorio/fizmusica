@@ -25,6 +25,15 @@ import type { SecaoLetra } from "@/lib/composer/refrao"
 // do criativo de anúncio. "Fica pronta em minutos" é a mesma promessa que já
 // estava nesta tela.
 //
+// SEM `filter: blur` na entrada das linhas (02/12/2026). No Safari do iPhone
+// algumas linhas ficavam BORRADAS para sempre depois da animação — a pessoa
+// via parte da própria letra embaçada, como se estivesse escondida de
+// propósito (era o que a tela antiga fazia). Opacidade + deslize bastam.
+//
+// Copiar a letra antes de pagar: seleção, menu de copiar e Ctrl+C ficam
+// desligados no quadro da letra. É só um freio — print de tela continua
+// possível e não há como impedir —, mas tira o "copiar e colar" fácil.
+//
 // Movimento: só CSS, sem biblioteca. Quem pediu ao sistema menos animação
 // (prefers-reduced-motion) vê tudo parado e a letra inteira de uma vez.
 
@@ -57,7 +66,7 @@ const CSS = `
 @keyframes fm-rv-pulsa { 0%,100% { transform: scale(1); } 50% { transform: scale(1.14); } }
 @keyframes fm-rv-anel { 0% { transform: scale(.6); opacity: .55; } 100% { transform: scale(1.9); opacity: 0; } }
 @keyframes fm-rv-frase { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-@keyframes fm-rv-linha { from { opacity: 0; transform: translateY(8px); filter: blur(3px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes fm-rv-linha { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes fm-rv-titulo { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 @keyframes fm-rv-cai { 0% { transform: translate3d(0,-12vh,0) rotate(0); opacity: 1; } 85% { opacity: 1; } 100% { transform: translate3d(var(--dx),105vh,0) rotate(var(--rot)); opacity: 0; } }
 @keyframes fm-rv-sobe { 0% { transform: translate3d(0,0,0) scale(.4); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate3d(var(--dx),-70vh,0) scale(1.1); opacity: 0; } }
@@ -228,8 +237,12 @@ export function RevelacaoLetra({
         <p className="text-sm text-white/55 mt-2">Escrita agora, a partir da história que você contou.</p>
       </div>
 
-      <div className="rounded-3xl px-5 py-6"
-           style={{ background: "linear-gradient(180deg, rgba(240,25,107,0.10), rgba(217,70,239,0.04))", border: "1px solid rgba(240,25,107,0.32)", boxShadow: "0 0 40px rgba(236,72,153,0.14)" }}>
+      <div className="rounded-3xl px-5 py-6 select-none"
+           onCopy={(e) => e.preventDefault()}
+           onCut={(e) => e.preventDefault()}
+           onContextMenu={(e) => e.preventDefault()}
+           onDragStart={(e) => e.preventDefault()}
+           style={{ background: "linear-gradient(180deg, rgba(240,25,107,0.10), rgba(217,70,239,0.04))", border: "1px solid rgba(240,25,107,0.32)", boxShadow: "0 0 40px rgba(236,72,153,0.14)", WebkitUserSelect: "none", WebkitTouchCallout: "none" }}>
         {blocos.map((s, si) => {
           if (s.repete) {
             return (
