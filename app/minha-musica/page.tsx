@@ -12,7 +12,7 @@ import PreparoFlow from "./PreparoFlow"
 import DetalhesPedido from "./DetalhesPedido"
 import AjudaCliente from "./AjudaCliente"
 import EscolherVersao from "./EscolherVersao"
-import VersoesEntregues from "./VersoesEntregues"
+import VersoesEntregues, { type OfertaFotos } from "./VersoesEntregues"
 import DatasEspeciais from "./DatasEspeciais"
 import ReferirAmigos from "./ReferirAmigos"
 import MinhasMusicas, { type LibraryTrack } from "./MinhasMusicas"
@@ -75,6 +75,7 @@ type Order = {
   // foi alterado, e ela precisa saber o quê e por quê.
   estilo_termo_removido?: string | null
   photoCount?: number
+  ofertaFotos?: OfertaFotos | null
   productId?: string | null
   musicStatus?: string | null
   tracks?: { audioId: string; audioUrl: string; imageUrl: string | null; title: string | null; duration: number | null }[] | null
@@ -104,7 +105,7 @@ type StepState = "done" | "current" | "todo"
 // que já tinha terminado. "Fotos" saiu porque travam na aprovação da letra
 // (ver o card de produção abaixo) — destacar um passo que não dá mais pra
 // executar confunde em vez de guiar. Elas seguem editáveis depois da entrega,
-// na aba Fotos de VersoesEntregues.
+// no passo "Suas fotos" de VersoesEntregues.
 const AVISO_ESTILO_KEY = "fiz:aviso-estilo-visto"
 
 const JOURNEY = [
@@ -975,6 +976,7 @@ function MinhaMusicaContent() {
             slug={order.slug ?? null}
             photoToken={order.photo_token}
             photoCount={order.photoCount}
+            ofertaFotos={order.ofertaFotos ?? null}
             features={order.features ?? TUDO}
             canRevise={!hasRevision && !order.is_revision}
             linkAtivo={order.linkAtivo !== false}

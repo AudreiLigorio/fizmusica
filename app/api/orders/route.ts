@@ -8,6 +8,7 @@ import { createServerClient } from "@/lib/supabase"
 import { extractClientIp, lookupState } from "@/lib/geoip"
 import { toE164 } from "@/lib/n8n/events"
 import { PLAN_FEATURE_COLUMNS, featuresFromProduct, type ExtrasDoPedido } from "@/lib/planFeatures"
+import { opcoesDeFotos } from "@/lib/fotosUpgrade"
 import { ehPedidoDePacote } from "@/lib/credits"
 import { sincronizarPreviaNoPedido } from "@/lib/composer/aproveitarPrevia"
 import { lrcToPlainLyrics } from "@/lib/suno/lrc"
@@ -100,6 +101,14 @@ export async function GET(req: NextRequest) {
     for (const g of gm ?? []) musicByOrder[g.orderId as string] = { slug: g.slug ?? null, mp3Url: g.mp3Url ?? null, lyrics: g.lyrics ?? null, lyricsLrc: g.lyricsLrc ?? null, musicName: g.musicName ?? null, linkAtivo: !g.link_disabled_at }
   }
 
+  // Preço da oferta "Coloque as fotos" (plano sem fotos), uma consulta só
+  // pra lista inteira. Falhar aqui só tira o preço do cartão, não a lista.
+  let ofertaFotos: { preco: number; fotos: number; aPartirDe: boolean } | null = null
+  try {
+    const opcoes = await opcoesDeFotos(supabase)
+    if (opcoes.length) ofertaFotos = { preco: opcoes[0].preco, fotos: Math.max(...opcoes.map((x) => x.fotos)), aPartirDe: opcoes.length > 1 }
+  } catch { /* sem preço */ }
+
   const orders = semPacotes.map((o) => {
     // Renomeia sunoStatus/sunoTracks para nomes neutros na resposta — a chave literal
     // do JSON é o único lugar onde "suno" chegaria ao cliente (via DevTools/Network).
@@ -166,6 +175,7 @@ export async function GET(req: NextRequest) {
         ? order_photos.filter((f) => !(f.storage_path ?? "").includes("suno-cover")).length
         : 0,
       features,
+      ofertaFotos: features.fotos === 0 ? ofertaFotos : null,
       answers,
       payments: paymentRow,
     }

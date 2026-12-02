@@ -173,7 +173,15 @@ export default function PlanosNaLetra(props: {
             className="w-full rounded-xl px-4 py-3 border border-white/15 bg-black/30 text-base text-white placeholder:text-white/35 outline-none focus:border-pink-500 scroll-mt-6 lg:scroll-mt-28"
           />
         )}
-        <p className="text-[13px] text-white/55">O link da música chega no seu e-mail.</p>
+        {/* Dizia só "O link da música chega no seu e-mail" — soava como
+            "agora é esperar o e-mail", e a pessoa nem procurava o botão
+            "Acessar minha área" da tela seguinte (Audrei, 02/12/2026). O
+            caminho principal é a área, logo depois do pagamento; o e-mail é
+            a garantia. */}
+        <p className="text-[13px] text-white/55 leading-relaxed">
+          Depois do pagamento, você <strong className="text-white/80">entra na sua área</strong> e acompanha a música ficando pronta, em minutos.
+          Também mandamos o link pra este e-mail, pra você não perder.
+        </p>
       </div>
 
       <label id="aceite-termos" className="flex items-start gap-3 mt-5 cursor-pointer scroll-mt-6 lg:scroll-mt-28">
