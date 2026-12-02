@@ -105,6 +105,8 @@ type StepState = "done" | "current" | "todo"
 // (ver o card de produção abaixo) — destacar um passo que não dá mais pra
 // executar confunde em vez de guiar. Elas seguem editáveis depois da entrega,
 // na aba Fotos de VersoesEntregues.
+const AVISO_ESTILO_KEY = "fiz:aviso-estilo-visto"
+
 const JOURNEY = [
   { key: "pago",    label: "Pagamento", icon: "💳" },
   { key: "letra",   label: "Letra",     icon: "✍️" },
@@ -183,6 +185,32 @@ function MinhaMusicaContent() {
   const [loading, setLoading] = useState(true)
 
   const [qrUrl, setQrUrl] = useState<string | null>(null)
+  // Aviso "Ajustamos o estilo" aparece UMA vez por pedido (Audrei,
+  // 2026-12-02: ficava em cima da música para sempre, toda vez que a pessoa
+  // voltava pra ouvir). A lista dos já vistos é lida UMA vez, na abertura:
+  // quem vê o aviso agora continua vendo até sair da tela, e na próxima
+  // visita ele não volta. `null` = ainda não lido — não desenha, pra não
+  // piscar pra quem já viu. Fica no aparelho (localStorage): em outro
+  // aparelho ele aparece mais uma vez, e é só isso.
+  const [avisoEstiloVisto, setAvisoEstiloVisto] = useState<Record<string, true> | null>(null)
+  useEffect(() => {
+    let vistos: Record<string, true> = {}
+    try { vistos = JSON.parse(localStorage.getItem(AVISO_ESTILO_KEY) ?? "{}") ?? {} } catch {}
+    // localStorage só existe no navegador: ler no render daria hidratação
+    // diferente do servidor. Um render a mais, uma vez, na abertura.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setAvisoEstiloVisto(vistos)
+  }, [])
+  useEffect(() => {
+    const novos = orders.filter((o) => o.estilo_termo_removido && o.paymentStatus === "PAID").map((o) => o.id)
+    if (!novos.length) return
+    try {
+      const vistos = JSON.parse(localStorage.getItem(AVISO_ESTILO_KEY) ?? "{}") ?? {}
+      let mudou = false
+      for (const id of novos) if (!vistos[id]) { vistos[id] = true; mudou = true }
+      if (mudou) localStorage.setItem(AVISO_ESTILO_KEY, JSON.stringify(vistos))
+    } catch {}
+  }, [orders])
   const [openDetails, setOpenDetails] = useState<Record<string, boolean>>({})
   const [termChecked, setTermChecked] = useState<Record<string, boolean>>({})
   const [acceptingTerm, setAcceptingTerm] = useState<string | null>(null)
@@ -780,10 +808,19 @@ function MinhaMusicaContent() {
             acontecia em silêncio — a pessoa pedia "estilo Racionais", recebia
             uma música sem a referência e nunca ficava sabendo. Mudança feita
             por nós no pedido de alguém precisa ser contada, com o que mudou e
-            por quê. Fica visível na produção e continua depois da entrega. */}
-        {paid && order.estilo_termo_removido && (
+            por quê. Conta UMA vez (ver `avisoEstiloVisto`): na produção ou na
+            entrega, o que vier primeiro — depois sai de cima da música. */}
+        {paid && order.estilo_termo_removido && avisoEstiloVisto && !avisoEstiloVisto[order.id] && (
           <div className="rounded-xl border border-sky-500/25 bg-sky-500/[0.07] px-4 py-3 mb-3">
-            <p className="text-sky-200 text-sm font-semibold">ℹ️ Ajustamos o estilo da sua música</p>
+            <div className="flex items-start justify-between gap-3">
+              <p className="text-sky-200 text-sm font-semibold">ℹ️ Ajustamos o estilo da sua música</p>
+              <button
+                onClick={() => setAvisoEstiloVisto((v) => ({ ...(v ?? {}), [order.id]: true }))}
+                className="text-[13px] font-semibold text-sky-200/80 hover:text-sky-100 underline underline-offset-2 shrink-0"
+              >
+                Entendi
+              </button>
+            </div>
             <p className="text-white/65 text-sm mt-1 leading-relaxed">
               Tiramos a referência a <span className="text-sky-200">“{order.estilo_termo_removido}”</span>,
               porque o estúdio de IA não grava citando nome de artista. O gênero, a

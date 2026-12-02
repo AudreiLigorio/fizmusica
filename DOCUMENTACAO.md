@@ -290,7 +290,7 @@ O desconto de fidelidade **vale** (o checkout já mostra e o `payments/create` j
 
 **Portas de venda** — todas levam a `/adicionar-fotos/{photo_token da música}` (sem login; prévia "Ver como fica" com fotos, preço, botão que chama `POST /api/orders/adicionar-fotos` e vai ao /checkout):
 - **E-mail de entrega** (`sendMusicDeliveryEmail` → `adicionarFotos`, preenchido por `ofertaDeFotos` nos dois caminhos de entrega: `entregar` do admin e `notifyMusicReady`).
-- **Aba Player da área do cliente** (`VersoesEntregues`, plano sem fotos e link ativo), logo abaixo do "Ouvir no player".
+- **Aba Música da área do cliente** (`VersoesEntregues`, plano sem fotos e link ativo), depois do "Ver como ficou no player", do Baixar e do Compartilhar. Desde 02/12/2026 a antiga aba Player faz parte da Música; no plano sem fotos e sem QR não há barra de abas. O aviso "Ajustamos o estilo" aparece uma vez por pedido (localStorage `fiz:aviso-estilo-visto`).
 - **Página de enviar fotos** (`/pedido/{token}/fotos`): com limite 0 mostra a oferta em vez da grade que só dava erro.
 - **Aviso antes da compra** (`PlanosNaLetra`): debaixo do plano sem fotos, "Quer fotos depois? Dá pra adicionar à parte, a partir de R$ 69,90 — o mesmo valor da Retrospectiva, que já vem com elas." (o e-mail de entrega também diz "a partir de").
 

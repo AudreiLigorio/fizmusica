@@ -6,7 +6,7 @@ import type { PlanFeatures } from "@/lib/planFeatures"
 
 type Track = { audioId: string; audioUrl: string; imageUrl: string | null; title: string | null; duration: number | null }
 
-type StepKey = "principal" | "fotos" | "surpresa" | "player"
+type StepKey = "principal" | "fotos" | "surpresa"
 
 // Clave de sol — contorno extraído da fonte Bravura (Steinberg), licenciada
 // sob a SIL Open Font License 1.1, e normalizado para um viewBox 24x24.
@@ -24,8 +24,8 @@ const CLAVE_DE_SOL = "M12.51 9.56C12.48 9.41 12.51 9.39 12.58 9.32C12.78 9.13 13
 
 // Estado entregue com as 2 versões do Suno. A barra de passos vira NAVEGAÇÃO:
 // clicar abre o conteúdo do passo logo abaixo (um de cada vez).
-// Ordem deliberada: Música → Fotos → QR Code → Player — o QR Code vem antes
-// do player porque é nele que o cliente entende para que serve o QR Code.
+// Ordem: Música → Fotos → QR Code. A antiga aba "Player" virou parte da
+// Música (2026-12-02); com uma aba só (Essencial), a barra nem aparece.
 export default function VersoesEntregues({
   orderId,
   tracks,
@@ -158,16 +158,16 @@ export default function VersoesEntregues({
           done: false,
         }]
       : []),
-    { key: "player",    icon: "▶",  label: "Player",    done: false },
   ]
 
   const principalIndex = tracks.indexOf(principal)
 
   return (
     <div ref={rootRef} className="space-y-3">
-      {/* Barra de passos — navegação "o que fazer agora" */}
-      <div className={`grid gap-1.5 ${
-        steps.length === 2 ? "grid-cols-2" : steps.length === 3 ? "grid-cols-3" : "grid-cols-4"}`}>
+      {/* Barra de passos — navegação "o que fazer agora". Com uma aba só
+          (plano sem fotos e sem QR), uma barra com um botão seria ruído. */}
+      {steps.length > 1 && (
+      <div className={`grid gap-1.5 ${steps.length === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
         {steps.map((s) => {
           const isActive = active === s.key
           return (
@@ -194,15 +194,17 @@ export default function VersoesEntregues({
           )
         })}
       </div>
+      )}
 
-      {/* ── PRINCIPAL ── só a versão escolhida; "ouvir a outra" revela pra trocar */}
+      {/* ── MÚSICA ── ouvir, escolher a versão, ver no player, baixar e mandar.
+          Era duas abas, "Música" e "Player" (Audrei, 2026-12-02: "pode
+          confundir o usuário"). As duas falavam da mesma coisa — a música
+          pronta — e o Baixar MP3 aparecia nas duas. No Essencial, que só
+          tinha essas duas, a barra de abas some de vez. */}
       {active === "principal" && (
         <div className="space-y-3">
-          {/* "QR Code" só em plano que tem QR. O resto deste arquivo já consulta
-                `features` (as abas, o aviso de prazo), e só esta frase tinha
-                ficado de fora — prometendo no Essencial um QR que o plano
-                não inclui. */}
-            <p className="text-white/60 text-sm">Ouça as versões e escolha a <strong className="text-white/80">principal</strong> — é ela que vai {features.qrcode ? "no QR Code e no link" : "no link de compartilhar"}. {features.revisao && canRevise ? "Se nenhuma te agradou, você pode pedir para refazer." : "Você pode trocar quando quiser."}</p>
+          {/* "QR Code" só em plano que tem QR. */}
+          <p className="text-white/60 text-sm">Ouça as versões e escolha a <strong className="text-white/80">principal</strong> — é ela que vai {features.qrcode ? "no QR Code e no link" : "no link de compartilhar"}. {features.revisao && canRevise ? "Se nenhuma te agradou, você pode pedir para refazer." : "Você pode trocar quando quiser."}</p>
 
           <div className="rounded-xl border border-pink-500/40 bg-pink-500/[0.06] p-4">
             <div className="flex items-center justify-between mb-2">
@@ -214,31 +216,11 @@ export default function VersoesEntregues({
             <audio controls src={principal.audioUrl} className="w-full h-10" />
           </div>
 
-          {/* Baixar TAMBÉM aqui, e não só na aba Player.
-              Clientes relataram não achar o botão (Audrei, 2026-10-27): ele
-              morava na 4ª aba, e quem quer o arquivo procura em "Música" —
-              "Player" soa como ouvir online, não como levar o arquivo embora.
-              Fica colado na versão escolhida porque é ela que vem no
-              download, mesmo com as outras versões abertas abaixo. */}
-          {features.download && principalUrl && (
-            <a href={`/api/orders/${orderId}/musica/download`} download
-              className="flex items-center justify-center gap-2 w-full py-2.5 rounded-lg text-sm font-semibold border border-white/15 text-white/75 hover:bg-white/5 transition-colors">
-              <span className="text-base leading-none">⬇</span> Baixar MP3
-            </a>
-          )}
-
           {outras.length > 0 && !verOutra && (
             <button onClick={() => setVerOutra(true)}
-              // Era branco a 50% sobre borda a 10%: sumia. O Suno entrega DUAS
-              // versões, e metade da entrega ficava escondida atrás de um
-              // botão que o cliente não via.
-              // Cinza forte, e não rosa: ouvir a outra versão é útil, mas o
-              // rosa é do "Ouvir no player" e do que gera a música — dois
-              // botões com o mesmo peso brigariam.
+              // Cinza forte, e não rosa: o rosa é do "Ouvir no player".
               className="w-full flex items-center justify-center gap-2 py-3 rounded-xl text-sm font-semibold text-white/85 border border-white/25 bg-white/[0.06] hover:bg-white/10 hover:border-white/40 transition-colors">
               <span className="text-base leading-none" aria-hidden="true">🎧</span>
-              {/* Diz QUANTAS são, em vez de "a versão principal": o rótulo
-                  antigo não deixava claro que existe outra música pra ouvir. */}
               {outras.length === 1 ? "Ouvir a outra versão" : `Ouvir as outras ${outras.length} versões`} ▾
             </button>
           )}
@@ -258,6 +240,93 @@ export default function VersoesEntregues({
             </div>
           ))}
 
+          {/* O player — o que a outra pessoa vê. Logo depois das versões: a
+              pessoa ouviu, escolheu, e agora vê como ficou. */}
+          {slug && linkAtivo && (
+            <div>
+              <a href={`/m/${slug}`}
+                className="block text-center py-3 rounded-xl text-sm font-bold text-white transition-all hover:brightness-110"
+                style={{ background: "linear-gradient(135deg, #f0196b, #d946ef)" }}>
+                ▶ Ver como ficou no player
+              </a>
+              <p className="text-[13px] text-white/45 text-center mt-1.5 leading-relaxed">
+                {features.fotos > 0 ? "Suas fotos e a música" : "A capa e a música"} — é isto que a pessoa vê ao abrir o link{features.qrcode ? " ou escanear o QR Code" : ""}.
+              </p>
+            </div>
+          )}
+
+          {!linkAtivo && (
+            /* Link vencido: explica em vez de sumir sem aviso, senão o cliente
+               acha que perdeu a música — que continua aqui, ouvível e baixável. */
+            <div className="rounded-lg border border-white/10 bg-black/20 px-4 py-3 mb-1">
+              <p className="text-sm font-semibold text-white/70 mb-1">🔒 Acesso público encerrado</p>
+              <p className="text-[13px] text-white/45 leading-relaxed">
+                {linkPrazoDias
+                  ? `Terminou o prazo de ${linkPrazoDias} dias de link público do seu plano. `
+                  : "Terminou o prazo de link público do seu plano. "}
+                {/* A lista cita só o que o plano REALMENTE tinha: sem isto,
+                    o Essencial era avisado de que perdeu QR e fotos que nunca
+                    teve. A concordância acompanha o tamanho da lista. */}
+                {(() => {
+                  const itens = [
+                    features.qrcode ? "o QR Code" : null,
+                    "o compartilhamento",
+                    features.fotos > 0 ? "as fotos" : null,
+                  ].filter(Boolean) as string[]
+                  const lista = itens.length === 1
+                    ? itens[0]
+                    : `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}`
+                  return `${lista.charAt(0).toUpperCase()}${lista.slice(1)} ${itens.length === 1 ? "saiu" : "saíram"} do ar.`
+                })()}{" "}
+                <strong className="text-white/60">Sua música continua sua</strong> — dá pra
+                ouvir aqui e baixar o MP3 quando quiser.
+              </p>
+            </div>
+          )}
+          {/* Baixar SAIU da fileira de três.
+              "Copiar link" e "WhatsApp" são sobre mandar pros outros; baixar é
+              sobre guardar pra você. Com os três no mesmo grid, mesmo
+              contorno e mesmo peso, quem decidia "agora não quero
+              compartilhar" pulava a fileira inteira — e levava o download
+              junto. Agora ele tem linha própria, e os dois de envio vivem sob
+              um rótulo que diz o que são. */}
+          {principalUrl && features.download && (
+            <a href={`/api/orders/${orderId}/musica/download`} download
+              className="flex items-center justify-center gap-2 w-full py-3 rounded-lg text-sm font-semibold border border-white/15 text-white/75 hover:bg-white/5 transition-colors">
+              <span className="text-base leading-none">⬇</span> Baixar MP3
+            </a>
+          )}
+          {linkAtivo && (
+            <div className="pt-1">
+              <p className="text-[11px] uppercase tracking-wide font-bold text-white/30 mb-2">Compartilhar</p>
+              <div className="grid grid-cols-2 gap-2">
+                <button onClick={copiarLink}
+                  className="flex flex-col items-center justify-center gap-1 py-3 rounded-lg text-[13px] font-semibold border border-white/15 text-white/75 hover:bg-white/5 transition-colors">
+                  <span className="text-base leading-none">🔗</span> {copied ? "Copiado!" : "Copiar link"}
+                </button>
+                <a href={waUrl} target="_blank" rel="noopener noreferrer"
+                  className="flex flex-col items-center justify-center gap-1 py-3 rounded-lg text-[13px] font-semibold border border-green-500/30 text-green-300 hover:bg-green-500/10 transition-colors">
+                  <span className="text-base leading-none">💬</span> WhatsApp
+                </a>
+              </div>
+            </div>
+          )}
+          {/* Plano sem fotos: oferta de comprar as fotos à parte (migração
+              081). Fica DEPOIS do player de propósito — primeiro a pessoa vê a
+              capa no lugar das fotos, depois a oferta faz sentido — e depois
+              do Baixar e do Compartilhar, que são o que ela veio fazer aqui.
+              Só com link ativo: com o player fora do ar não há onde mostrar. */}
+          {features.fotos === 0 && linkAtivo && photoToken && (
+            <a href={`/adicionar-fotos/${photoToken}`}
+              className="flex items-center gap-3 rounded-lg border border-pink-500/30 bg-pink-500/[0.07] px-4 py-3 hover:bg-pink-500/[0.12] transition-colors">
+              <span className="text-2xl leading-none" aria-hidden="true">📸</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-white">Coloque as fotos de vocês na música</span>
+                <span className="block text-[13px] text-white/55">No lugar da capa, passando enquanto ela toca.</span>
+              </span>
+              <span className="text-pink-300 text-sm font-semibold shrink-0">Ver ›</span>
+            </a>
+          )}
           {/* Saída de emergência: não gostou de nenhuma → pedir revisão.
               Continua SEPARADA por uma linha e continua sendo a última coisa
               da aba — mas deixou de ser invisível (era branco a 45% sobre
@@ -323,7 +392,7 @@ export default function VersoesEntregues({
                 icon: "📱",
                 t: "A pessoa aponta a câmera",
                 // Só promete fotos quando o plano tem fotos — mesma condição
-                // do texto da aba Player, logo abaixo.
+                // do texto debaixo do "Ver como ficou no player", na aba Música.
                 d: `O celular abre o player com ${features.fotos > 0 ? "as suas fotos e " : "a capa e "}a música tocando.`,
               },
             ].map((m, i) => (
@@ -348,106 +417,6 @@ export default function VersoesEntregues({
                 sequência (impressora → presente → celular). */}
             🖨️ Imprimir QR e fazer a surpresa
           </button>
-        </div>
-      )}
-
-      {/* ── PLAYER ── ouvir, baixar e compartilhar */}
-      {active === "player" && (
-        <div className="space-y-2">
-          {linkAtivo ? (
-            /* Três frases curtas, uma ideia cada: o que é, quem vê, como
-               mudar. O texto antigo ("Veja como ficou no player… Aqui você
-               pode compartilhar o acesso a esse player exclusivo") repetia
-               "exclusiv-" duas vezes, chamava o player pelo nome duas vezes e
-               não dizia a parte que importa: que ESTA tela é exatamente o que
-               a outra pessoa vai ver.
-
-               As condições não são enfeite — a aba Fotos só existe em plano
-               com fotos e a aba QR Code só em plano com QR. Citar uma aba que
-               não está na tela manda o cliente procurar o que não há. */
-            <p className="text-white/55 text-sm text-center mb-1 leading-relaxed">
-              Veja como ficou: {features.fotos > 0 ? "as suas fotos e a música, sincronizadas" : "a capa e a música"}.{" "}
-              É isto que a pessoa vê ao abrir o link{features.qrcode ? " ou escanear o QR Code" : ""}.{" "}
-              Para mudar, use {features.fotos > 0 ? "as abas Fotos e Música" : "a aba Música"}.
-            </p>
-          ) : (
-            /* Link vencido: explica em vez de sumir sem aviso, senão o cliente
-               acha que perdeu a música — que continua aqui, ouvível e baixável. */
-            <div className="rounded-lg border border-white/10 bg-black/20 px-4 py-3 mb-1">
-              <p className="text-sm font-semibold text-white/70 mb-1">🔒 Acesso público encerrado</p>
-              <p className="text-[13px] text-white/45 leading-relaxed">
-                {linkPrazoDias
-                  ? `Terminou o prazo de ${linkPrazoDias} dias de link público do seu plano. `
-                  : "Terminou o prazo de link público do seu plano. "}
-                {/* A lista cita só o que o plano REALMENTE tinha: sem isto,
-                    o Essencial era avisado de que perdeu QR e fotos que nunca
-                    teve. A concordância acompanha o tamanho da lista. */}
-                {(() => {
-                  const itens = [
-                    features.qrcode ? "o QR Code" : null,
-                    "o compartilhamento",
-                    features.fotos > 0 ? "as fotos" : null,
-                  ].filter(Boolean) as string[]
-                  const lista = itens.length === 1
-                    ? itens[0]
-                    : `${itens.slice(0, -1).join(", ")} e ${itens[itens.length - 1]}`
-                  return `${lista.charAt(0).toUpperCase()}${lista.slice(1)} ${itens.length === 1 ? "saiu" : "saíram"} do ar.`
-                })()}{" "}
-                <strong className="text-white/60">Sua música continua sua</strong> — dá pra
-                ouvir aqui e baixar o MP3 quando quiser.
-              </p>
-            </div>
-          )}
-          {slug && linkAtivo && (
-            <a href={`/m/${slug}`}
-              className="block text-center py-3 rounded-lg text-sm font-bold text-white transition-all hover:brightness-110"
-              style={{ background: "linear-gradient(135deg, #f0196b, #d946ef)" }}>
-              ▶ Ouvir no player
-            </a>
-          )}
-          {/* Plano sem fotos: oferta de comprar as fotos à parte (migração
-              081). Fica DEPOIS do "Ouvir no player" de propósito — primeiro a
-              pessoa vê a capa no lugar das fotos, depois a oferta faz sentido.
-              Só com link ativo: com o player fora do ar não há onde mostrar. */}
-          {features.fotos === 0 && linkAtivo && photoToken && (
-            <a href={`/adicionar-fotos/${photoToken}`}
-              className="flex items-center gap-3 rounded-lg border border-pink-500/30 bg-pink-500/[0.07] px-4 py-3 hover:bg-pink-500/[0.12] transition-colors">
-              <span className="text-2xl leading-none" aria-hidden="true">📸</span>
-              <span className="min-w-0 flex-1">
-                <span className="block text-sm font-semibold text-white">Coloque as fotos de vocês na música</span>
-                <span className="block text-[13px] text-white/55">No lugar da capa, passando enquanto ela toca.</span>
-              </span>
-              <span className="text-pink-300 text-sm font-semibold shrink-0">Ver ›</span>
-            </a>
-          )}
-          {/* Baixar SAIU da fileira de três.
-              "Copiar link" e "WhatsApp" são sobre mandar pros outros; baixar é
-              sobre guardar pra você. Com os três no mesmo grid, mesmo
-              contorno e mesmo peso, quem decidia "agora não quero
-              compartilhar" pulava a fileira inteira — e levava o download
-              junto. Agora ele tem linha própria, e os dois de envio vivem sob
-              um rótulo que diz o que são. */}
-          {principalUrl && features.download && (
-            <a href={`/api/orders/${orderId}/musica/download`} download
-              className="flex items-center justify-center gap-2 w-full py-3 rounded-lg text-sm font-semibold border border-white/15 text-white/75 hover:bg-white/5 transition-colors">
-              <span className="text-base leading-none">⬇</span> Baixar MP3
-            </a>
-          )}
-          {linkAtivo && (
-            <div className="pt-1">
-              <p className="text-[11px] uppercase tracking-wide font-bold text-white/30 mb-2">Compartilhar</p>
-              <div className="grid grid-cols-2 gap-2">
-                <button onClick={copiarLink}
-                  className="flex flex-col items-center justify-center gap-1 py-3 rounded-lg text-[13px] font-semibold border border-white/15 text-white/75 hover:bg-white/5 transition-colors">
-                  <span className="text-base leading-none">🔗</span> {copied ? "Copiado!" : "Copiar link"}
-                </button>
-                <a href={waUrl} target="_blank" rel="noopener noreferrer"
-                  className="flex flex-col items-center justify-center gap-1 py-3 rounded-lg text-[13px] font-semibold border border-green-500/30 text-green-300 hover:bg-green-500/10 transition-colors">
-                  <span className="text-base leading-none">💬</span> WhatsApp
-                </a>
-              </div>
-            </div>
-          )}
         </div>
       )}
 
