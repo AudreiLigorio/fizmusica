@@ -6,6 +6,7 @@ import { validateCoupon } from "@/lib/coupons"
 import { concederDiscosDoPedido, concederDiscoDeIndicacao, descontoDeFidelidade } from "@/lib/fidelidade"
 import { melhorDesconto } from "@/lib/descontoRegra"
 import { recusaDePacoteEmPedidoDeMusica } from "@/lib/credits"
+import { recusaDeUpgrade, aplicarUpgradeDoPedido, UPGRADE_FOTOS_ID } from "@/lib/fotosUpgrade"
 
 const client = new MercadoPago({
   accessToken: process.env.MP_ACCESS_TOKEN!,
@@ -59,6 +60,13 @@ export async function POST(req: Request) {
     const recusa = await recusaDePacoteEmPedidoDeMusica(supabase, orderId, productId)
     if (recusa) {
       return NextResponse.json({ success: false, error: recusa }, { status: 400 })
+    }
+
+    // "Adicionar fotos" só se paga com o próprio produto, e o produto só serve
+    // a essa compra — o productId vem do navegador (ver lib/fotosUpgrade.ts).
+    const recusaUpgrade = await recusaDeUpgrade(supabase, orderId, productId)
+    if (recusaUpgrade) {
+      return NextResponse.json({ success: false, error: recusaUpgrade }, { status: 400 })
     }
 
     // Resolve um e-mail VÁLIDO para o pagador.
@@ -240,8 +248,16 @@ export async function POST(req: Request) {
         console.log(`[create] order ${orderId} marcado como PAID`)
         // Único dos seis pontos de confirmação que não passa por
         // ensurePaymentPrep — precisa conceder o disco por conta própria.
-        await concederDiscosDoPedido(supabase, orderId)
-        await concederDiscoDeIndicacao(supabase, orderId)
+        //
+        // A compra de fotos NÃO rende disco (não é música nova) e libera as
+        // fotos aqui mesmo: o webhook que chega depois vê o pedido já pago e
+        // não chama o preparo, e quem fecha a aba nunca passaria pelo /confirm.
+        if (productId === UPGRADE_FOTOS_ID) {
+          await aplicarUpgradeDoPedido(supabase, orderId)
+        } else {
+          await concederDiscosDoPedido(supabase, orderId)
+          await concederDiscoDeIndicacao(supabase, orderId)
+        }
       }
 
       // O uso do cupom NÃO é mais incrementado aqui: ele é derivado da contagem

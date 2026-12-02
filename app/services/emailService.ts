@@ -71,6 +71,8 @@ interface MusicDeliveryEmailData {
   areaUrl:   string
   orderId:   string
   loyaltyCoupon?: { code: string; label: string } | null
+  /** Plano sem fotos: oferta de "Adicionar fotos" (link da página de compra + preço). */
+  adicionarFotos?: { url: string; preco: number; fotos: number } | null
 }
 
 export async function sendMusicDeliveryEmail(data: MusicDeliveryEmailData): Promise<{ ok: boolean; error?: string }> {
@@ -101,6 +103,12 @@ export async function sendMusicDeliveryEmail(data: MusicDeliveryEmailData): Prom
 function buildDeliveryEmail(data: MusicDeliveryEmailData): string {
   const afterButton = `
     ${para("Na sua área você poderá ouvir, baixar o MP3 e gerar o QR Code para compartilhar — basta confirmar o termo de entrega.")}
+    ${data.adicionarFotos ? `
+    <div style="margin:24px 0;padding:18px;border:1px solid rgba(236,72,153,0.35);border-radius:14px;background:rgba(236,72,153,0.06);text-align:center">
+      <p style="margin:0 0 6px;color:#f9a8d4;font-size:14px;font-weight:bold">📸 Quer as fotos de vocês passando com a música?</p>
+      <p style="margin:0 0 12px;color:#cbd5e1;font-size:14px;line-height:1.6">O seu plano saiu sem fotos. Dá pra adicionar até ${data.adicionarFotos.fotos} no player, por R$ ${data.adicionarFotos.preco.toFixed(2).replace(".", ",")}.</p>
+      <a href="${data.adicionarFotos.url}" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#ec4899;color:#fff;font-size:14px;font-weight:bold;text-decoration:none">Ver como fica e adicionar</a>
+    </div>` : ""}
     ${data.loyaltyCoupon ? `
     <div style="margin:24px 0;padding:18px;border:2px dashed #a855f7;border-radius:14px;background:rgba(168,85,247,0.08);text-align:center">
       <p style="margin:0 0 6px;color:#d8b4fe;font-size:13px;font-weight:bold">🎁 ${data.loyaltyCoupon.label} NA SUA PRÓXIMA MÚSICA</p>
@@ -120,6 +128,44 @@ function buildDeliveryEmail(data: MusicDeliveryEmailData): string {
 }
 
 // ============================================================
+// E-mail: fotos liberadas (compra de "Adicionar fotos", migração 081)
+// ============================================================
+
+interface FotosLiberadasEmailData {
+  nome:     string
+  email:    string
+  fotosUrl: string
+  fotos:    number
+}
+
+export async function sendFotosLiberadasEmail(data: FotosLiberadasEmailData): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const result = await resend.emails.send({
+      from:    FROM_ADDRESS,
+      to:      data.email,
+      subject: `📸 Fotos liberadas, ${data.nome.split(" ")[0] || "tudo certo"}! Envie as suas`,
+      html:    emailShell({
+        emoji: "📸",
+        title: "As fotos estão liberadas",
+        subtitle: "Agora é só escolher as suas",
+        body:
+          para(`Olá, ${strong(data.nome.split(" ")[0] || "")}! ❤️`) +
+          para(`Recebemos o pagamento. A sua música agora aceita ${strong(`até ${data.fotos} fotos`)}, que passam no player enquanto ela toca — no mesmo link e no mesmo QR Code de sempre.`),
+        button: { text: "📸 Enviar minhas fotos", url: data.fotosUrl },
+        afterButton: para("Não precisa de senha. Dá pra trocar e reordenar as fotos quando quiser."),
+      }),
+    })
+    if ((result as any).error) {
+      const msg = (result as any).error?.message ?? JSON.stringify((result as any).error)
+      return { ok: false, error: msg }
+    }
+    return { ok: true }
+  } catch (err: any) {
+    return { ok: false, error: err?.message ?? String(err) }
+  }
+}
+
+// ============================================================
 // E-mail: pagamento confirmado → acesse a área (status + fotos)
 // ============================================================
 
@@ -127,6 +173,8 @@ interface PaymentConfirmedEmailData {
   nome:    string
   email:   string
   prepUrl: string
+  /** Plano com fotos? Sem isto o texto convidava o Essencial a "adicionar fotos". */
+  comFotos?: boolean
 }
 
 export async function sendPaymentConfirmedEmail(data: PaymentConfirmedEmailData): Promise<{ ok: boolean; error?: string }> {
@@ -158,7 +206,9 @@ function buildPaymentConfirmedEmail(data: PaymentConfirmedEmailData): string {
     subtitle: "Sua música só começa depois da sua aprovação",
     body:
       para(`Olá, ${strong(data.nome.split(" ")[0])}! ❤️`) +
-      para(`Recebemos seu pagamento com sucesso. Agora falta você ${strong("aprovar a letra")} e, se quiser, ${strong("adicionar fotos")} ao player — é rapidinho e ${strong("não precisa de senha")}.`),
+      para(data.comFotos === false
+        ? `Recebemos seu pagamento com sucesso. Agora falta você ${strong("aprovar a letra")} — é rapidinho e ${strong("não precisa de senha")}.`
+        : `Recebemos seu pagamento com sucesso. Agora falta você ${strong("aprovar a letra")} e, se quiser, ${strong("adicionar fotos")} ao player — é rapidinho e ${strong("não precisa de senha")}.`),
     button: { text: "✍️ Aprovar minha letra", url: data.prepUrl },
     note: {
       label: "⚠️ Importante",

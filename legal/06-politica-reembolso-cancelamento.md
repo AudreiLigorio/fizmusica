@@ -1,6 +1,6 @@
 # Política de Reembolso e Cancelamento — Fiz Música
 
-Última atualização: Setembro de 2026
+Última atualização: 2 de dezembro de 2026
 
 A música personalizada é um **produto sob encomenda, individual e exclusivo**, produzido especialmente para o Cliente. Por isso, esta Política detalha as regras de cancelamento e reembolso, em harmonia com o Código de Defesa do Consumidor (CDC).
 
@@ -27,6 +27,14 @@ Considerando a natureza personalizada e exclusiva do serviço (art. 49, parágra
 ## 4. Produto personalizado — exceção legal
 
 Por se tratar de produto **confeccionado sob medida** segundo as especificações do Cliente, aplicam-se as exceções legais ao direito de devolução após a execução, sem prejuízo dos direitos do consumidor em caso de **vício ou defeito** no serviço.
+
+## 4.1. Compra de "Adicionar fotos"
+
+A compra avulsa de fotos para uma música já paga (Termos de Uso, seção 2.2) é independente do pedido da música:
+
+- O Cliente pode solicitar o **cancelamento com reembolso integral** dessa compra em até **7 (sete) dias corridos** do pagamento.
+- O reembolso **desfaz a liberação**: as fotos enviadas deixam de aparecer no player e a música volta a exibir a capa, como no plano originalmente contratado.
+- Cancelar a compra das fotos **não afeta** a música nem o plano dela; e o reembolso da música não implica, por si só, o reembolso das fotos — cada compra é tratada separadamente.
 
 ## 5. Retrabalho e Revisões
 

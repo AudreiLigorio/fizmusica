@@ -63,7 +63,7 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await supabase
     .from("orders")
-    .select(`id, nome, email, whatsapp, context, subcategory, musicalStyle, voiceType, emotion, honoreeName, status, paymentStatus, createdAt, photo_token, is_revision, sharing_term_accepted_at, lyricsApproved, estilo_termo_removido, productId, sunoStatus, sunoTracks, publication_consent, rede_oculta, shipping_name, shipping_cep, shipping_address, shipping_number, shipping_complement, shipping_neighborhood, shipping_city, shipping_state, shipping_phone, products(name, price, ${PLAN_FEATURE_COLUMNS}), payments(amount, mpStatus, paidAt), order_photos(id, storage_path), order_answers(question, answer, position)`)
+    .select(`id, nome, email, whatsapp, context, subcategory, musicalStyle, voiceType, emotion, honoreeName, status, paymentStatus, createdAt, photo_token, is_revision, sharing_term_accepted_at, lyricsApproved, estilo_termo_removido, productId, fotos_extra, upgrade_de_pedido, sunoStatus, sunoTracks, publication_consent, rede_oculta, shipping_name, shipping_cep, shipping_address, shipping_number, shipping_complement, shipping_neighborhood, shipping_city, shipping_state, shipping_phone, products(name, price, ${PLAN_FEATURE_COLUMNS}), payments(amount, mpStatus, paidAt), order_photos(id, storage_path), order_answers(question, answer, position)`)
     .or(filter)
     .order("createdAt", { ascending: false })
 
@@ -75,7 +75,12 @@ export async function GET(req: NextRequest) {
   // não tem entrega. Na tela de Pedidos viraria um card com a jornada de
   // cinco passos travada no primeiro, que a pessoa leria como erro. O lugar
   // dele é o extrato de créditos.
-  const semPacotes = (data ?? []).filter((o) => !ehPedidoDePacote(o as { products?: unknown }))
+  //
+  // Compra de "Adicionar fotos" (migração 081) também: ela melhora uma música
+  // que já está na lista, e o resultado aparece LÁ (a aba Fotos se abre).
+  const semPacotes = (data ?? []).filter((o) =>
+    !ehPedidoDePacote(o as { products?: unknown }) &&
+    !(o as { upgrade_de_pedido?: string | null }).upgrade_de_pedido)
 
   // Prazo do link público — hoje é único pra todos os produtos
   // (purge_settings.music_days). A tela mostra o número em vez de dizer só
@@ -114,7 +119,7 @@ export async function GET(req: NextRequest) {
     // Recursos já resolvidos aqui: a tela não precisa saber o nome das colunas
     // nem repetir o "?? true" de cada uma pra decidir o que mostrar.
     const produto = Array.isArray(rest.products) ? rest.products[0] : rest.products
-    const features = featuresFromProduct(produto)
+    const features = featuresFromProduct(produto, (o as { fotos_extra?: number | null }).fotos_extra)
     const music = musicByOrder[o.id]
     // Mesma trava do player público (app/m/[slug]/page.tsx): sem o recurso no
     // plano, a letra continua (só perde o acompanhamento sincronizado).

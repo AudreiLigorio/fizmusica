@@ -52,10 +52,13 @@ type ProductRow = {
  * criado antes da migration, ou embed que não trouxe o campo) não pode virar
  * recurso cancelado.
  */
-export function featuresFromProduct(product: ProductRow): PlanFeatures {
+export function featuresFromProduct(product: ProductRow, fotosExtra?: number | null): PlanFeatures {
   if (!product) return TUDO_LIBERADO
   return {
-    fotos:             product.photo_limit ?? DEFAULT_PHOTO_LIMIT,
+    // Fotos compradas à parte (migração 081) valem por cima do plano: o
+    // limite é o maior dos dois. Toda tela que mostra/esconde fotos passa por
+    // aqui — esquecer o `fotosExtra` num chamador = cliente que pagou e não vê.
+    fotos:             Math.max(product.photo_limit ?? DEFAULT_PHOTO_LIMIT, Number(fotosExtra ?? 0)),
     letraSincronizada: product.feat_lyrics_sync ?? true,
     qrcode:            product.feat_qrcode ?? true,
     download:          product.feat_download ?? true,
@@ -66,10 +69,10 @@ export function featuresFromProduct(product: ProductRow): PlanFeatures {
 /** Lê os recursos do plano de um pedido. Usado pelas travas de servidor. */
 export async function getPlanFeatures(supabase: DB, orderId: string): Promise<PlanFeatures> {
   const { data: order } = await supabase
-    .from("orders").select("productId").eq("id", orderId).maybeSingle()
+    .from("orders").select("productId, fotos_extra").eq("id", orderId).maybeSingle()
   if (!order?.productId) return TUDO_LIBERADO
 
   const { data: product } = await supabase
     .from("products").select(PLAN_FEATURE_COLUMNS).eq("id", order.productId).maybeSingle()
-  return featuresFromProduct(product as ProductRow)
+  return featuresFromProduct(product as ProductRow, order.fotos_extra as number | null)
 }

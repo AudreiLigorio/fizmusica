@@ -175,15 +175,15 @@ function ressincronizarCursor() {
   } catch { /* tipo de campo sem seleção */ }
 }
 
-export default function CriarClient({ initialOccasions, planos = [], variante = null }: { initialOccasions: WizardOccasion[]; planos?: PlanoResumo[]; variante?: VarianteHistoria | null }) {
+export default function CriarClient({ initialOccasions, planos = [], variante = null, precoFotosDepois = null }: { initialOccasions: WizardOccasion[]; planos?: PlanoResumo[]; variante?: VarianteHistoria | null; precoFotosDepois?: number | null }) {
   return (
     <Suspense fallback={null}>
-      <CriarMusicaInner initialOccasions={initialOccasions} planos={planos} variante={variante} />
+      <CriarMusicaInner initialOccasions={initialOccasions} planos={planos} variante={variante} precoFotosDepois={precoFotosDepois} />
     </Suspense>
   )
 }
 
-function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccasions: WizardOccasion[]; planos: PlanoResumo[]; variante: VarianteHistoria | null }) {
+function CriarMusicaInner({ initialOccasions, planos, variante, precoFotosDepois }: { initialOccasions: WizardOccasion[]; planos: PlanoResumo[]; variante: VarianteHistoria | null; precoFotosDepois: number | null }) {
 
   const router = useRouter()
   const searchParams = useSearchParams()
@@ -2696,6 +2696,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                   setTermsAccepted={setTermsAccepted}
                   temHomenageado={!ehComposicao && !!honoreeName.trim()}
                   onVerPacote={temPacote ? verPacote : undefined}
+                  precoFotosDepois={precoFotosDepois}
                 />
               )}
 

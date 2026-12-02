@@ -1,6 +1,7 @@
 import type { createServerClient } from "@/lib/supabase"
 import { ensurePaymentPrep } from "@/lib/payments/prep"
 import { gastarCredito, creditar, precoEmCreditos } from "@/lib/credits"
+import { recusaDeUpgrade } from "@/lib/fotosUpgrade"
 
 type DB = ReturnType<typeof createServerClient>
 
@@ -34,6 +35,12 @@ export async function pagarPedidoComCredito(
 
   if (!order) return { ok: false, erro: "Pedido não encontrado." }
   if (order.paymentStatus === "PAID") return { ok: true, creditosUsados: 0, jaPago: true }
+
+  // Compra de fotos não se paga com crédito: o produto dela não tem
+  // `credit_price`, mas o productId vem do navegador — sem isto, crédito de
+  // um plano barato pagaria a compra de fotos.
+  const recusaUpgrade = await recusaDeUpgrade(supabase, orderId, productId)
+  if (recusaUpgrade) return { ok: false, erro: recusaUpgrade }
 
   // Preço em crédito SEMPRE do banco. É aqui que "o crédito não vale em
   // qualquer coisa" para de ser promessa: produto sem `credit_price` recusa.

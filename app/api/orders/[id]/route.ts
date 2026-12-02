@@ -9,7 +9,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const { data, error } = await supabase
     .from("orders")
     .select(`
-      id, nome, email, whatsapp, status, paymentStatus, photo_token,
+      id, nome, email, whatsapp, status, paymentStatus, photo_token, upgrade_de_pedido,
       context, subcategory, musicalStyle, voiceType, emotion, honoreeName,
       products ( name, price ),
       payments ( amount, status, mpStatus ),
@@ -27,7 +27,18 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   const { payments, ...rest } = data as typeof data & { payments?: unknown }
   const paymentRow = Array.isArray(payments) ? (payments[0] ?? null) : (payments ?? null)
 
-  return NextResponse.json({ order: { ...rest, payments: paymentRow } })
+  // Compra de "Adicionar fotos" (migração 081): o /sucesso leva direto a
+  // enviar as fotos, e o link é o da MÚSICA. Quem tem o id desta compra já
+  // tinha o token da música — foi com ele que a compra foi aberta.
+  let fotos: { token: string | null; liberadas: number } | null = null
+  const alvoId = (rest as { upgrade_de_pedido?: string | null }).upgrade_de_pedido
+  if (alvoId) {
+    const { data: alvo } = await supabase
+      .from("orders").select("photo_token, fotos_extra").eq("id", alvoId).maybeSingle()
+    fotos = { token: alvo?.photo_token ?? null, liberadas: Number(alvo?.fotos_extra ?? 0) }
+  }
+
+  return NextResponse.json({ order: { ...rest, payments: paymentRow, ...(fotos ? { fotos } : {}) } })
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

@@ -10,9 +10,9 @@ import PhotoCropModal from "@/app/components/PhotoCropModal"
 
 // `storage_path` chega só pra reconhecer a capa gerada pela IA, que mora na
 // mesma tabela das fotos do cliente (ver lib/suno/ingest.ts).
-type Photo = { id: string; url: string; is_cover: boolean; sort_order: number; oculta?: boolean; storage_path?: string | null }
+type Photo = { id: string; url: string; is_cover: boolean; sort_order: number; oculta?: boolean; storage_path?: string | null; ia?: boolean }
 
-const ehCapaDaIA = (p: Photo) => (p.storage_path ?? "").includes("suno-cover")
+const ehCapaDaIA = (p: Photo) => p.ia === true || (p.storage_path ?? "").includes("suno-cover")
 
 const DEFAULT_MAX = 10 // usado só até a resposta do servidor chegar com o limite real
 
@@ -30,6 +30,9 @@ export default function FotosPage() {
   const [error, setError]       = useState<string | null>(null)
   const [cropSrc, setCropSrc]   = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  // A capa da IA mora na mesma tabela mas não consome o limite (regra do
+  // servidor, countClientPhotos). Contar ela aqui escondia uma vaga.
+  const doCliente = photos.filter((p) => !ehCapaDaIA(p)).length
 
   async function load() {
     const res = await fetch(`/api/pedido/${token}/fotos`)
@@ -56,7 +59,7 @@ export default function FotosPage() {
   async function upload(blob: Blob) {
     setError(null)
     setCropSrc(null)
-    if (photos.length >= max) { setError(`Máximo de ${max} fotos.`); return }
+    if (doCliente >= max) { setError(`Máximo de ${max} fotos.`); return }
     setUploading(true)
     const fd = new FormData()
     fd.append("file", blob, "foto.jpg")
@@ -112,6 +115,23 @@ export default function FotosPage() {
           <div className="bg-red-500/10 border border-red-500/20 text-red-300 rounded-2xl p-6 text-center">
             <p className="text-lg font-semibold mb-1">Link inválido ou expirado</p>
             <p className="text-sm text-red-300/70">Verifique o link enviado no seu e-mail.</p>
+          </div>
+        ) : max === 0 ? (
+          // Plano sem fotos: em vez de uma grade que só daria erro, a oferta
+          // de comprar as fotos à parte (migração 081).
+          <div className="text-center">
+            <div className="text-5xl mb-3">📸</div>
+            <h1 className="text-2xl font-bold mb-2">O seu plano saiu sem fotos</h1>
+            <p className="text-white/55 text-[15px] leading-relaxed mb-6 max-w-sm mx-auto">
+              No player da sua música aparece a capa. Dá pra adicionar as fotos de vocês, que passam enquanto a música toca.
+            </p>
+            <a
+              href={`/adicionar-fotos/${token}`}
+              className="inline-block w-full max-w-sm py-3.5 rounded-2xl text-[15px] font-bold text-white"
+              style={{ background: "linear-gradient(135deg,#f0196b,#d946ef)" }}
+            >
+              Ver como fica e adicionar
+            </a>
           </div>
         ) : (
           <>
@@ -193,7 +213,7 @@ export default function FotosPage() {
               ))}
 
               {/* Slot adicionar */}
-              {photos.length < max && (
+              {doCliente < max && (
                 <div className="flex flex-col gap-1.5">
                   <button
                     onClick={() => fileRef.current?.click()}
@@ -211,14 +231,14 @@ export default function FotosPage() {
                     )}
                   </button>
                   <span className="w-full text-center text-[13px] text-white/20 py-1.5">
-                    {max - photos.length} restante{max - photos.length !== 1 ? "s" : ""}
+                    {max - doCliente} restante{max - doCliente !== 1 ? "s" : ""}
                   </span>
                 </div>
               )}
             </div>
 
             <p className="text-center text-sm text-white/30 mb-2">
-              {photos.length}/{max} fotos · JPG, PNG ou WebP · até 8 MB cada
+              {doCliente}/{max} fotos · JPG, PNG ou WebP · até 8 MB cada
             </p>
 
             <input
@@ -229,7 +249,7 @@ export default function FotosPage() {
               onChange={onFileChange}
             />
 
-            {photos.length > 0 && (
+            {doCliente > 0 && (
               <p className="text-center text-sm text-green-400 mt-6">
                 ✅ Suas fotos foram salvas. Pode fechar esta página.
               </p>

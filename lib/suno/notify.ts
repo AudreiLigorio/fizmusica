@@ -1,4 +1,5 @@
 import type { createServerClient } from "@/lib/supabase"
+import { ofertaDeFotos } from "@/lib/fotosUpgrade"
 import { sendMusicDeliveryEmail, sendMusicReadyForReviewNotification } from "@/app/services/emailService"
 import { getActivePublicCoupon, couponLabel } from "@/lib/coupons"
 import { notifyN8nMusicDelivered } from "@/lib/n8n/events"
@@ -48,6 +49,7 @@ export async function notifyMusicReady(supabase: DB, orderId: string): Promise<v
       areaUrl,
       orderId,
       loyaltyCoupon: promo ? { code: promo.code, label: couponLabel(promo) } : null,
+      adicionarFotos: await ofertaDeFotos(supabase, orderId),
     })
     if (!r.ok) console.error("[notifyMusicReady] e-mail falhou:", r.error)
 

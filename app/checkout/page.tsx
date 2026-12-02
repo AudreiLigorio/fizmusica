@@ -38,6 +38,11 @@ function CheckoutContent() {
   // ensurePaymentPrep, e acontece mesmo que ninguém volte.
   const orderIdSucesso = searchParams.get("voltarPara") || orderId
 
+  // Compra de "Adicionar fotos" (migração 081): não é uma música nova. Sem
+  // cupom (valor cheio, e o servidor recusaria o cupom — mostrar desconto que
+  // não é cobrado seria pior), sem crédito, sem a jornada de 4 passos.
+  const ehUpgrade = productId === "upgrade-fotos"
+
   const [status, setStatus] = useState<"loading" | "ready" | "processing" | "pix" | "success" | "error">("loading")
   const [errorMsg, setErrorMsg] = useState("")
   const [pixData, setPixData] = useState<{ qrCodeBase64: string; qrCode: string; ticketUrl: string | null } | null>(null)
@@ -206,7 +211,7 @@ function CheckoutContent() {
   //
   // Por isso o texto explica o que ESTE plano tem, não o que o crédito não
   // faz: a frase termina no valor da Retrospectiva, não na limitação.
-  const creditoNaoVale = saldoCreditos > 0 && custoEmCreditos === null && !isFreeOrder
+  const creditoNaoVale = saldoCreditos > 0 && custoEmCreditos === null && !isFreeOrder && !ehUpgrade
 
   async function pagarComCredito() {
     setUsandoCredito(true)
@@ -499,7 +504,7 @@ function CheckoutContent() {
 
       {/* Jornada completa */}
       <div className="relative z-10 border-b border-white/[0.06] px-4">
-        <JourneyProgress current={3} />
+        {!ehUpgrade && <JourneyProgress current={3} />}
       </div>
 
       {/* Barra superior mobile */}
@@ -546,7 +551,7 @@ function CheckoutContent() {
             )}
 
             {/* Cupom de desconto */}
-            <div className="mt-4">
+            <div className={`mt-4 ${ehUpgrade ? "hidden" : ""}`}>
               {coupon ? (
                 <div className="flex items-center justify-between gap-2 rounded-xl px-4 py-3 border border-green-500/25 bg-green-500/8">
                   <div>
@@ -666,7 +671,7 @@ function CheckoutContent() {
               {!editingEmail ? (
                 <div className="flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="text-[11px] text-white/45 uppercase tracking-wider">Enviaremos o acesso da sua música para</p>
+                    <p className="text-[11px] text-white/45 uppercase tracking-wider">{ehUpgrade ? "Enviaremos o link das fotos para" : "Enviaremos o acesso da sua música para"}</p>
                     <p className="text-sm text-white font-medium truncate">📧 {orderEmail}</p>
                   </div>
                   <button onClick={() => { setEditingEmail(true); setEmailMsg("") }}
@@ -696,7 +701,7 @@ function CheckoutContent() {
           )}
 
           {/* WhatsApp opcional — só pra quem ainda não deu um */}
-          {(status === "ready" || status === "loading") && whatsPedido === "" && (
+          {(status === "ready" || status === "loading") && whatsPedido === "" && !ehUpgrade && (
             <div className="mb-4 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
               <label htmlFor="whats-checkout" className="text-[13px] text-white/60">
                 WhatsApp <span className="text-white/40">(opcional · avisamos quando a música ficar pronta)</span>

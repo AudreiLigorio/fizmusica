@@ -62,7 +62,7 @@ export async function GET(_req: NextRequest, { params }: { params: Params }) {
   const [{ data }, photoLimit] = await Promise.all([
     supabase
       .from("order_photos")
-      .select("id, url, is_cover, sort_order")
+      .select("id, url, is_cover, sort_order, storage_path")
       .eq("orderId", order.id)
       .order("is_cover", { ascending: false })
       .order("sort_order", { ascending: true }),
@@ -71,7 +71,13 @@ export async function GET(_req: NextRequest, { params }: { params: Params }) {
 
   // Rota guardada, não o link do arquivo: o bucket order-photos ficou
   // privado. O token desta rota é a credencial (ver /api/foto).
-  const photos = (data ?? []).map((p) => ({ ...p, url: `/api/foto?f=${p.id}&token=${encodeURIComponent(token)}` }))
+  // `ia` marca a capa gerada pela IA (não conta no limite, não se apaga). O
+  // caminho do arquivo não vai pro navegador: ele carrega o nome do fornecedor.
+  const photos = (data ?? []).map(({ storage_path, ...p }) => ({
+    ...p,
+    ia: (storage_path ?? "").includes("suno-cover"),
+    url: `/api/foto?f=${p.id}&token=${encodeURIComponent(token)}`,
+  }))
   return NextResponse.json({ nome: order.nome, photos, photoLimit })
 }
 

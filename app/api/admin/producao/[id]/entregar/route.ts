@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server"
+import { ofertaDeFotos } from "@/lib/fotosUpgrade"
 import { gerarSlugMusica } from "@/lib/musicSlug"
 import { createServerClient } from "@/lib/supabase"
 import { sendMusicDeliveryEmail } from "@/app/services/emailService"
@@ -90,6 +91,7 @@ export async function POST(_req: NextRequest, { params }: { params: Params }) {
     areaUrl,
     orderId:   id,
     loyaltyCoupon: promo ? { code: promo.code, label: couponLabel(promo) } : null,
+    adicionarFotos: await ofertaDeFotos(supabase, id),
   })
   if (!emailResult.ok) {
     console.error("[entregar] e-mail de entrega falhou:", emailResult.error)

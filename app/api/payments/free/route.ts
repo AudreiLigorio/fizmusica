@@ -3,6 +3,7 @@ import { createServerClient } from "@/lib/supabase"
 import { validateCoupon } from "@/lib/coupons"
 import { ensurePaymentPrep } from "@/lib/payments/prep"
 import { recusaDePacoteEmPedidoDeMusica } from "@/lib/credits"
+import { recusaDeUpgrade } from "@/lib/fotosUpgrade"
 
 // Conclui um pedido cujo total foi ZERADO por um cupom (ex.: cupom 100% de teste
 // do youtuber). O Mercado Pago não aceita cobrança de R$ 0, então este caminho
@@ -38,6 +39,8 @@ export async function POST(req: Request) {
     // plano de uma música por um pacote de créditos.
     const recusa = await recusaDePacoteEmPedidoDeMusica(supabase, orderId, productId)
     if (recusa) return NextResponse.json({ success: false, error: recusa }, { status: 400 })
+    const recusaUpgrade = await recusaDeUpgrade(supabase, orderId, productId)
+    if (recusaUpgrade) return NextResponse.json({ success: false, error: recusaUpgrade }, { status: 400 })
 
     let priceExtra = 0
     if (deliveryOptionId) {

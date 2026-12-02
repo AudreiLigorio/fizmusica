@@ -22,6 +22,10 @@ type OrderData = {
   photo_token?: string | null
   products?: { name: string; price: number } | null
   payments?: { amount: number; status: string; mpStatus: string | null } | null
+  /** Compra de "Adicionar fotos" (migração 081): id da música que ela melhora. */
+  upgrade_de_pedido?: string | null
+  /** Só na compra de fotos: token da MÚSICA (link de enviar) e quantas foram liberadas. */
+  fotos?: { token: string | null; liberadas: number } | null
 }
 
 function SucessoContent() {
@@ -55,7 +59,9 @@ function SucessoContent() {
 
       // 3. Limpa sessão do wizard — pagamento confirmado, pedido encerrado
       if (d.order?.paymentStatus === "PAID") {
-        track("pago")
+        // Compra de fotos não é música nova: fora do funil ("pago" mede quem
+        // chegou do wizard ao pagamento), mas conta como compra pra Meta.
+        if (!d.order.upgrade_de_pedido) track("pago")
         // Valor COBRADO (com cupom/desconto de fidelidade), não o de tabela: é
         // o que a Meta usa pra calcular retorno do anúncio. `payments` pode vir
         // como array do Supabase. Pedido pago com CRÉDITO de pacote não tem
@@ -100,7 +106,7 @@ function SucessoContent() {
       <div className="relative z-10">
         <Header showButton={false} />
         <div className="border-b border-white/[0.06] px-4 pt-16">
-          <JourneyProgress current={4} />
+          {!order?.upgrade_de_pedido && <JourneyProgress current={4} />}
         </div>
 
         <div className="flex items-center justify-center px-5 pt-10 pb-16 min-h-screen">
@@ -110,6 +116,8 @@ function SucessoContent() {
               <div className="flex justify-center py-24">
                 <div className="w-10 h-10 border-2 border-pink-500 border-t-transparent rounded-full animate-spin" />
               </div>
+            ) : order?.upgrade_de_pedido ? (
+              <SucessoFotos order={order} isPaid={isPaid} isPending={isPending} />
             ) : (
               <>
                 {/* TÍTULO */}
@@ -299,6 +307,65 @@ function SucessoContent() {
 
         <Footer />
       </div>
+    </div>
+  )
+}
+
+// Retorno da compra de "Adicionar fotos". Nada de "personalize sua música" nem
+// de aprovar letra: a música já existe, e o próximo passo é escolher as fotos.
+// O link é o da MÚSICA (/pedido/{token}/fotos), sem login — o mesmo do e-mail.
+function SucessoFotos({ order, isPaid, isPending }: { order: OrderData; isPaid: boolean; isPending: boolean }) {
+  // O webhook/confirm libera as fotos no servidor; se a tela chegou antes,
+  // `liberadas` ainda é 0 — o e-mail com o link sai assim que liberar.
+  const pronto = isPaid && !!order.fotos?.token && (order.fotos?.liberadas ?? 0) > 0
+  const valor = order.payments?.amount
+  return (
+    <div className="text-center">
+      <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium mb-5 ${
+        isPaid ? "bg-green-500/10 border border-green-500/20 text-green-400" : "bg-yellow-500/10 border border-yellow-500/20 text-yellow-400"
+      }`}>
+        {isPaid ? "✅ Pagamento confirmado" : isPending ? "⏳ Pagamento em análise" : "⏳ Aguardando pagamento"}
+      </div>
+      <h1 className="text-3xl sm:text-4xl font-bold leading-tight">
+        {isPaid ? "Fotos liberadas! 📸" : "Quase lá"}
+      </h1>
+      <p className="text-gray-300 leading-relaxed mt-3 mb-7">
+        {pronto
+          ? `Agora a sua música aceita até ${order.fotos!.liberadas} fotos. Elas passam no player enquanto a música toca — no mesmo link e no mesmo QR Code.`
+          : isPaid
+          ? "Estamos liberando as fotos na sua música. Em instantes chega no seu e-mail o link para enviar."
+          : "Assim que o pagamento confirmar, as fotos são liberadas e mandamos o link para enviar por e-mail."}
+      </p>
+
+      {pronto && (
+        <a
+          href={`/pedido/${order.fotos!.token}/fotos`}
+          className="block w-full font-bold text-base px-6 py-4 rounded-2xl text-white shadow-lg transition-all hover:brightness-110"
+          style={{ background: "linear-gradient(135deg, #f0196b, #d946ef)" }}
+        >
+          📸 Enviar minhas fotos
+        </a>
+      )}
+
+      <div className="rounded-2xl p-4 mt-6 flex items-center justify-between border border-pink-500/20 text-left"
+           style={{ background: "linear-gradient(135deg, rgba(240,25,107,0.12), rgba(168,85,247,0.10))" }}>
+        <div>
+          <p className="text-xs text-pink-300 font-medium uppercase tracking-wider">Adicionar fotos</p>
+          <p className="text-[11px] text-gray-400 font-mono mt-0.5">Pedido #{order.id.slice(0, 8).toUpperCase()}</p>
+        </div>
+        {valor != null && (
+          <p className="text-xl font-bold bg-gradient-to-r from-pink-400 to-fuchsia-400 bg-clip-text text-transparent">
+            R$ {Number(valor).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+          </p>
+        )}
+      </div>
+
+      <p className="text-gray-500 text-sm text-center mt-5">
+        Dúvida?{" "}
+        <a href="https://wa.me/5511996645678" target="_blank" rel="noopener noreferrer" className="text-pink-400 underline">WhatsApp</a>
+        {" "}·{" "}
+        <a href="mailto:contato@fizmusica.com.br" className="text-pink-400 underline">e-mail</a>
+      </p>
     </div>
   )
 }

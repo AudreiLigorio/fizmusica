@@ -1,6 +1,6 @@
 # Termos de Uso — Fiz Música
 
-Última atualização: 10 de outubro de 2026
+Última atualização: 2 de dezembro de 2026
 
 ## 1. Aceitação dos Termos
 
@@ -35,6 +35,16 @@ Recursos **incluídos em todos os planos**: a música personalizada, a capa gera
 
 O plano contratado fica gravado no pedido: alterações posteriores na oferta **não reduzem** o que já foi contratado e pago.
 
+### 2.2. Adicionar fotos depois da compra
+
+Quem contratou um plano **sem fotos** pode, depois, comprar à parte a possibilidade de adicionar fotos ao player daquela música ("Adicionar fotos"). Regras:
+
+- É uma **compra separada**, com pagamento próprio, pelo **valor cheio** informado na tela de compra — não é cobrada a diferença entre planos, e não se aplicam cupons de desconto.
+- O valor e a quantidade máxima de fotos são informados **antes** do pagamento. Desde a escolha do plano, quem escolhe um plano sem fotos é avisado de que as fotos, se compradas depois, saem por esse valor.
+- Vale **somente para a música indicada**, no mesmo link e no mesmo QR Code dela. Não altera os demais recursos do plano contratado (letra sincronizada, QR Code, download e revisão continuam os do plano original).
+- As fotos seguem as regras de Conteúdo Enviado (autorização das pessoas retratadas, exibição apenas no player da música) e ficam disponíveis enquanto o link público da música estiver ativo.
+- Cancelamento e reembolso: ver a Política de Reembolso e Cancelamento.
+
 ## 3. Cadastro e Acesso
 
 Para utilizar determinados recursos, o usuário deverá fornecer informações verdadeiras e atualizadas. O acesso à área do cliente poderá ocorrer por meio de autenticação por e-mail (Magic Link), login social (Google) ou outro método definido pela plataforma. O usuário é responsável pela segurança do acesso ao seu e-mail e aos links de autenticação recebidos.
@@ -63,7 +73,7 @@ Não serão consideradas revisões: mudanças completas de tema; alteração int
 
 ## 8. Pagamento
 
-A produção da música somente será iniciada após a confirmação do pagamento. Os pagamentos são processados por intermediadores especializados (ex.: Mercado Pago). A aprovação, recusa ou análise antifraude são de responsabilidade dos respectivos provedores de pagamento.
+A produção da música somente será iniciada após a confirmação do pagamento. Na compra de "Adicionar fotos" (seção 2.2), as fotos são liberadas na música após a confirmação do respectivo pagamento. Os pagamentos são processados por intermediadores especializados (ex.: Mercado Pago). A aprovação, recusa ou análise antifraude são de responsabilidade dos respectivos provedores de pagamento.
 
 ## 9. Direito de Arrependimento
 

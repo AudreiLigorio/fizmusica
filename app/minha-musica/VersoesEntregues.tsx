@@ -405,6 +405,21 @@ export default function VersoesEntregues({
               ▶ Ouvir no player
             </a>
           )}
+          {/* Plano sem fotos: oferta de comprar as fotos à parte (migração
+              081). Fica DEPOIS do "Ouvir no player" de propósito — primeiro a
+              pessoa vê a capa no lugar das fotos, depois a oferta faz sentido.
+              Só com link ativo: com o player fora do ar não há onde mostrar. */}
+          {features.fotos === 0 && linkAtivo && photoToken && (
+            <a href={`/adicionar-fotos/${photoToken}`}
+              className="flex items-center gap-3 rounded-lg border border-pink-500/30 bg-pink-500/[0.07] px-4 py-3 hover:bg-pink-500/[0.12] transition-colors">
+              <span className="text-2xl leading-none" aria-hidden="true">📸</span>
+              <span className="min-w-0 flex-1">
+                <span className="block text-sm font-semibold text-white">Coloque as fotos de vocês na música</span>
+                <span className="block text-[13px] text-white/55">No lugar da capa, passando enquanto ela toca.</span>
+              </span>
+              <span className="text-pink-300 text-sm font-semibold shrink-0">Ver ›</span>
+            </a>
+          )}
           {/* Baixar SAIU da fileira de três.
               "Copiar link" e "WhatsApp" são sobre mandar pros outros; baixar é
               sobre guardar pra você. Com os três no mesmo grid, mesmo

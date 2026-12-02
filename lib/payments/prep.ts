@@ -4,6 +4,8 @@ import { logOrderEvent } from "@/lib/orderEvents"
 import { concederDiscosDoPedido, concederDiscoDeIndicacao } from "@/lib/fidelidade"
 import { creditarPacoteDoPedido } from "@/lib/credits"
 import { honrarPedidoVinculadoAoPacote } from "@/lib/creditos/pagarPedido"
+import { aplicarUpgradeDoPedido } from "@/lib/fotosUpgrade"
+import { getPhotoLimit } from "@/lib/photoLimit"
 import crypto from "crypto"
 
 type DB = ReturnType<typeof createServerClient>
@@ -16,6 +18,11 @@ type DB = ReturnType<typeof createServerClient>
 // O claim do token é ATÔMICO (update ... where photo_token IS NULL): só "ganha" um
 // dos caminhos, garantindo que o e-mail seja enviado uma única vez sem corrida.
 export async function ensurePaymentPrep(supabase: DB, orderId: string): Promise<void> {
+  // COMPRA DE "ADICIONAR FOTOS" (migração 081) também sai antes de tudo: não
+  // tem letra, não gera disco (não é música nova) e não reserva photo_token —
+  // ela libera as fotos na MÚSICA e manda o e-mail com o link de enviar.
+  if (await aplicarUpgradeDoPedido(supabase, orderId)) return
+
   // PACOTE PRÉ-PAGO sai por aqui, antes de tudo.
   //
   // Um pedido de pacote não tem letra para aprovar nem foto para enviar —
@@ -66,7 +73,11 @@ export async function ensurePaymentPrep(supabase: DB, orderId: string): Promise<
   await logOrderEvent(supabase, orderId, "pagamento_confirmado")
   const baseUrl = process.env.NEXT_PUBLIC_BASE_URL ?? "https://fizmusica.com.br"
   const prepUrl = `${baseUrl}/preparar/${o.photo_token}`
-  const r = await sendPaymentConfirmedEmail({ nome: o.nome, email: o.email, prepUrl })
+  // O e-mail citava "adicionar fotos" para todo mundo — inclusive o Essencial,
+  // que não tem fotos. Desde que as fotos são vendidas à parte, prometer de
+  // graça o que custa R$ 69,90 vira reclamação.
+  const comFotos = (await getPhotoLimit(supabase, orderId)) > 0
+  const r = await sendPaymentConfirmedEmail({ nome: o.nome, email: o.email, prepUrl, comFotos })
   if (!r.ok) console.error("[prep] e-mail 'aprovar letra' falhou:", r.error)
 
   // Rede de segurança: se o cliente pagou com um e-mail diferente do wizard, envia
@@ -79,7 +90,7 @@ export async function ensurePaymentPrep(supabase: DB, orderId: string): Promise<
     .maybeSingle()
   const payerEmail = (pay as { payer_email?: string | null } | null)?.payer_email?.trim().toLowerCase()
   if (payerEmail && payerEmail !== (o.email ?? "").trim().toLowerCase()) {
-    const r2 = await sendPaymentConfirmedEmail({ nome: o.nome, email: payerEmail, prepUrl })
+    const r2 = await sendPaymentConfirmedEmail({ nome: o.nome, email: payerEmail, prepUrl, comFotos })
     if (!r2.ok) console.error("[prep] e-mail 'aprovar letra' (pagador) falhou:", r2.error)
   }
 }

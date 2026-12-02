@@ -38,11 +38,18 @@ export default function VerComoFica({
   selecionado,
   onEscolher,
   onFechar,
+  titulo,
+  textoBotao,
+  rodape,
 }: {
   plano: PlanoPrevia
   selecionado: boolean
   onEscolher: () => void
   onFechar: () => void
+  /** Textos próprios — usado pela compra de "Adicionar fotos", que não é um plano. */
+  titulo?: string
+  textoBotao?: string
+  rodape?: string
 }) {
   const audioRef = useRef<HTMLAudioElement | null>(null)
   const [tocando, setTocando] = useState(false)
@@ -118,7 +125,7 @@ export default function VerComoFica({
       onClick={onFechar}
       role="dialog"
       aria-modal="true"
-      aria-label={`Como fica o plano ${plano.name}`}
+      aria-label={titulo ?? `Como fica o plano ${plano.name}`}
     >
       <style>{`
         @keyframes vcf-zoom { from { transform: scale(1) } to { transform: scale(1.08) } }
@@ -131,7 +138,7 @@ export default function VerComoFica({
       >
         <div className="w-10 h-1 rounded-full mx-auto mb-3 lg:hidden" style={{ background: "rgba(255,255,255,0.2)" }} />
         <div className="flex items-center justify-between mb-3">
-          <p className="text-[17px] font-semibold">Como fica o plano {plano.name}</p>
+          <p className="text-[17px] font-semibold">{titulo ?? `Como fica o plano ${plano.name}`}</p>
           <button onClick={onFechar} aria-label="Fechar" className="w-9 h-9 -mr-2 flex items-center justify-center text-white/60 text-xl">✕</button>
         </div>
 
@@ -223,9 +230,9 @@ export default function VerComoFica({
             className="w-full py-3.5 rounded-2xl text-[15px] font-bold text-white"
             style={{ background: "linear-gradient(135deg,#f0196b,#d946ef)" }}
           >
-            {selecionado ? "Continuar com este plano" : "Quero este plano"}
+            {textoBotao ?? (selecionado ? "Continuar com este plano" : "Quero este plano")}
           </button>
-          <p className="text-[12px] text-white/40 text-center mt-2">Exemplo com a música de outra pessoa. A sua é feita com a sua história.</p>
+          <p className="text-[12px] text-white/40 text-center mt-2">{rodape ?? "Exemplo com a música de outra pessoa. A sua é feita com a sua história."}</p>
         </div>
       </div>
     </div>

@@ -17,7 +17,7 @@ import { createServerClient } from "@/lib/supabase"
 // da instância, o mesmo prazo do antigo `revalidate = 300`. Sem isso cada
 // visita esperava as duas consultas (~0,7 s) antes de receber a página.
 const CACHE_MS = 5 * 60 * 1000
-let cache: { em: number; initialOccasions: WizardOccasion[]; planos: PlanoResumo[] } | null = null
+let cache: { em: number; initialOccasions: WizardOccasion[]; planos: PlanoResumo[]; precoFotosDepois: number | null } | null = null
 
 async function carregarOcasioes(): Promise<WizardOccasion[]> {
   try {
@@ -51,13 +51,26 @@ async function carregarPlanos(): Promise<PlanoResumo[]> {
   }
 }
 
-async function dadosDaPagina(): Promise<{ initialOccasions: WizardOccasion[]; planos: PlanoResumo[] }> {
+// Preço das fotos compradas DEPOIS (produto `upgrade-fotos`, inativo — fora
+// da lista de planos). Aparece debaixo do plano sem fotos, pra quem escolhe o
+// Essencial saber antes de pagar que as fotos depois saem pelo valor cheio.
+async function carregarPrecoFotosDepois(): Promise<number | null> {
+  try {
+    const { data } = await createServerClient()
+      .from("products").select("price").eq("id", "upgrade-fotos").maybeSingle() // UPGRADE_FOTOS_ID (lib/fotosUpgrade)
+    return data ? Number(data.price) : null
+  } catch {
+    return null
+  }
+}
+
+async function dadosDaPagina(): Promise<{ initialOccasions: WizardOccasion[]; planos: PlanoResumo[]; precoFotosDepois: number | null }> {
   const agora = Date.now()
   if (cache && agora - cache.em <= CACHE_MS) return cache
-  const [initialOccasions, planos] = await Promise.all([carregarOcasioes(), carregarPlanos()])
+  const [initialOccasions, planos, precoFotosDepois] = await Promise.all([carregarOcasioes(), carregarPlanos(), carregarPrecoFotosDepois()])
   // Só guarda o que veio completo: com o banco fora, a próxima visita tenta de novo.
-  if (initialOccasions.length && planos.length) cache = { em: agora, initialOccasions, planos }
-  return { initialOccasions, planos }
+  if (initialOccasions.length && planos.length) cache = { em: agora, initialOccasions, planos, precoFotosDepois }
+  return { initialOccasions, planos, precoFotosDepois }
 }
 
 // Teste A/B do wizard "campo primeiro" (lib/wizardHistoria.ts). Decidido
@@ -76,9 +89,9 @@ function varianteDoWizard(sp: Record<string, string | string[] | undefined>, coo
 
 export default async function CriarPage({ searchParams }: { searchParams: Promise<Record<string, string | string[] | undefined>> }) {
   await connection()
-  const [{ initialOccasions, planos }, sp, jar] = await Promise.all([dadosDaPagina(), searchParams, cookies()])
+  const [{ initialOccasions, planos, precoFotosDepois }, sp, jar] = await Promise.all([dadosDaPagina(), searchParams, cookies()])
 
   const variante = varianteDoWizard(sp, jar.get(AB_HISTORIA.cookie)?.value)
 
-  return <CriarClient initialOccasions={initialOccasions} planos={planos} variante={variante} />
+  return <CriarClient initialOccasions={initialOccasions} planos={planos} variante={variante} precoFotosDepois={precoFotosDepois} />
 }

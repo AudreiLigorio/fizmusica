@@ -40,6 +40,8 @@ export default function PlanosNaLetra(props: {
   temHomenageado: boolean
   /** Pacote de créditos existe: oferece a porta pra ele (vai à /produtos). */
   onVerPacote?: () => void
+  /** Preço das fotos compradas depois (produto `upgrade-fotos`). */
+  precoFotosDepois?: number | null
 }) {
   const { planos, selecionado } = props
   // Plano com os detalhes abertos. Começa no escolhido: quem veio do anúncio
@@ -48,6 +50,11 @@ export default function PlanosNaLetra(props: {
   const [previa, setPrevia] = useState<PlanoResumo | null>(null)
 
   if (!planos.length) return null
+
+  // Plano com fotos mais barato: no aviso do plano sem fotos, quando o preço
+  // das fotos depois é o MESMO dele, a frase diz isso — é a informação que
+  // decide, e esconder viraria reclamação ("se eu soubesse…").
+  const comFotos = planos.filter((p) => (p.photo_limit ?? 0) > 0).sort((a, b) => a.price - b.price)[0] ?? null
 
   return (
     <div className="mt-2 mb-4">
@@ -108,6 +115,14 @@ export default function PlanosNaLetra(props: {
                   </ul>
                   {(p.photo_limit ?? 0) > 0 && (
                     <p className="text-[13px] text-white/55 mb-2">As fotos você envia depois do pagamento.</p>
+                  )}
+                  {(p.photo_limit ?? 0) === 0 && props.precoFotosDepois != null && (
+                    <p className="text-[13px] text-white/55 mb-2">
+                      Quer fotos depois? Dá pra adicionar à parte, por R$ {fmt(props.precoFotosDepois)}
+                      {comFotos && Math.abs(comFotos.price - props.precoFotosDepois) < 0.01
+                        ? ` — o mesmo valor da ${comFotos.name}, que já vem com elas.`
+                        : "."}
+                    </p>
                   )}
                   <button type="button" onClick={() => setPrevia(p)}
                           className="text-sm font-medium text-pink-300 underline underline-offset-2">

@@ -26,6 +26,7 @@ export async function GET(req: NextRequest) {
     .select("id, nome, email, subcategory, musicalStyle")
     .eq("paymentStatus", "UNPAID")
     .neq("status", "ABANDONED")    // ainda não enviado (marca ABANDONED após envio)
+    .is("upgrade_de_pedido", null) // compra de fotos não é carrinho de música (081)
     .lt("createdAt", fourHoursAgo) // mais de 4h sem pagar
     .gt("createdAt", sevenDaysAgo) // até 7 dias atrás
     .order("createdAt", { ascending: true })

@@ -26,6 +26,7 @@ export type OrderEventType =
   | "musica_denunciada"
   | "rede_ocultada"
   | "rede_restaurada"
+  | "fotos_adicionadas"
 
 // Registra um evento no histórico do pedido (append-only — nunca sobrescreve).
 // Falhas de log NUNCA devem quebrar o fluxo principal, por isso engolimos o erro.
