@@ -272,8 +272,11 @@ export function RevelacaoLetra({
           {frases[f]}
         </p>
         <p className="text-sm text-white/60 mt-2 leading-relaxed">
-          {precoMinimo ? <>A partir de <strong className="text-white">R$ {precoMinimo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong> · </> : null}
-          você ainda pode pedir ajustes.
+          {/* Sem "você ainda pode pedir ajustes": só o Premium tem ajustes
+              inclusos (feat_revision), e a frase prometia a todos. Os
+              planos, com o que cada um leva, vêm logo abaixo. */}
+          {precoMinimo ? <>A partir de <strong className="text-white">R$ {precoMinimo.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</strong>. </> : null}
+          Escolha abaixo como quer a sua música.
         </p>
       </div>
     </div>

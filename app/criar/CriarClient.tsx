@@ -61,7 +61,7 @@ type SessionData = {
 }
 
 import { track } from "@/lib/track"
-import { useNoAppPlay } from "@/lib/canal"
+import { useNoAppPlay, useBloquearCompraNoApp } from "@/lib/canal"
 import { TabBarMobile } from "@/app/minha-musica/AreaTabs"
 import { confirmar } from "@/app/components/Dialogo"
 import { RITMOS } from "@/lib/ritmo"
@@ -73,6 +73,7 @@ import {
   type VarianteHistoria,
 } from "@/lib/wizardHistoria"
 import { ComposicaoSuspense, RevelacaoLetra } from "./RevelacaoLetra"
+import PlanosNaLetra from "./PlanosNaLetra"
 import type { SecaoLetra } from "@/lib/composer/refrao"
 
 const SESSION_KEY = "fizmusica_session_id"
@@ -100,7 +101,14 @@ function resumoDoPlano(p: PlanoResumo): string {
   return `Música${p.feat_lyrics_sync ? " com letra sincronizada" : ""}, sem fotos`
 }
 
-export type PlanoResumo = { id: string; name: string; price: number; photo_limit?: number | null; feat_lyrics_sync?: boolean | null; credits_granted?: number | null }
+export type PlanoResumo = {
+  id: string; name: string; price: number
+  photo_limit?: number | null; feat_lyrics_sync?: boolean | null
+  feat_qrcode?: boolean | null; feat_revision?: boolean | null; category?: string | null
+  credits_granted?: number | null
+  /** Tem prazo de entrega a escolher (só a /produtos sabe pedir). */
+  tem_prazos?: boolean
+}
 
 // Teclado virtual aberto? Compara a área VISÍVEL com a altura da tela SEM
 // teclado, medida enquanto nenhum campo de texto está em foco.
@@ -226,6 +234,9 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     return id ? planos.find((p) => p.id === id) ?? null : null
   })
   const [trocandoPlano, setTrocandoPlano] = useState(false)
+  // App da Play com a compra bloqueada: a tela de pagamento não abre ali, e a
+  // /produtos já sabe mostrar o aviso. Ver lib/canal.ts.
+  const compraBloqueadaNoApp = useBloquearCompraNoApp() === true
   // Planos de MÚSICA (pacote de créditos fica de fora: não é música).
   const planosDeMusica = useMemo(
     () => planos.filter((p) => !p.credits_granted).sort((a, b) => a.price - b.price),
@@ -728,6 +739,10 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     const perguntasSalvas = Object.keys(data.answers ?? {})
     const modo = data.modoHistoria ?? ehRespostaDaHistoria(perguntasSalvas)
     setModoHistoria(modo)
+    // Desde 02/12/2026 a B não tem mais a tela de dados depois da letra: nome
+    // e e-mail são pedidos NA tela da letra. Sessão antiga parada no 4 volta
+    // pra letra, onde os campos estão.
+    if (modo && step === 4) setStep(5)
     setPerguntaExtra(data.perguntaExtra ?? (modo ? (perguntasSalvas[1] ?? "") : ""))
     setDicaOcasiao(data.dicaOcasiao ?? "")
     ultimaClassificada.current = modo ? `${data.answers?.[PERGUNTA_HISTORIA] ?? ""}|${data.dicaOcasiao ?? ""}` : ""
@@ -977,7 +992,7 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
   const dadosDeContatoOk =
     nome.trim() !== "" &&
     EMAIL_RE.test(emailEfetivo) &&
-    WHATSAPP_RE.test(whatsapp) &&
+    (whatsapp.trim() === "" || WHATSAPP_RE.test(whatsapp)) &&
     (ehComposicao || honoreeName.trim() !== "")
 
   function advanceQuestion() {
@@ -1072,10 +1087,6 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
         mostrarErro("Falta o seu e-mail.", "campo-email")
         return
       }
-      if (!whatsapp.trim()) {
-        mostrarErro("Falta o seu WhatsApp com DDD.", "campo-whatsapp")
-        return
-      }
       if (!ehComposicao && !honoreeName.trim()) {
         mostrarErro("Informe para quem é essa música.", "campo-homenageado")
         return
@@ -1084,7 +1095,9 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
         mostrarErro("Confira o e-mail: parece que falta alguma parte.", "campo-email")
         return
       }
-      if (!WHATSAPP_RE.test(whatsapp)) {
+      // WhatsApp opcional desde 02/12/2026 (o link vai por e-mail). Se veio,
+      // tem que estar certo: é por ele que avisamos que a música ficou pronta.
+      if (whatsapp.trim() && !WHATSAPP_RE.test(whatsapp)) {
         mostrarErro("Confira o WhatsApp: use DDD + número, ex. (11) 91234-5678.", "campo-whatsapp")
         return
       }
@@ -1362,17 +1375,48 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
   }
 
   // Refrão visto (ou não deu pra gerar): na B a próxima tela são os dados.
-  function irParaDadosB() {
-    track("recepcao", "historia_quero")
-    setStep(4)
-    saveSession(buildSessionData({ step: 4 }), 4)
+  // "Quero ouvir cantada" na tela da letra (02/12/2026): plano, nome e e-mail
+  // estão na própria tela, e o clique cria o pedido e já abre o pagamento.
+  // Vale pra A e pra B. Ver app/criar/PlanosNaLetra.tsx.
+  function quererOuvir() {
+    setError("")
+    if (!planoPre) {
+      mostrarErro("Escolha como quer a sua música.", "secao-planos")
+      return
+    }
+    if (nome.trim().length < 2) { mostrarErro("Falta o seu nome.", "campo-nome"); return }
+    if (!emailEfetivo) { mostrarErro("Falta o seu e-mail: é pra ele que mandamos a música.", "campo-email"); return }
+    if (!EMAIL_RE.test(emailEfetivo)) { mostrarErro("Confira o e-mail: parece que falta alguma parte.", "campo-email"); return }
+    if (!ehComposicao && !honoreeName.trim()) { mostrarErro("Informe para quem é essa música.", "campo-homenageado"); return }
+    track(modoHistoria ? "recepcao" : "previa_letra", modoHistoria ? "historia_quero" : "quero_ouvir")
+    handleFinalizar()
   }
+
+  // Pacote de créditos: não é plano de música, então não entra na lista da
+  // letra. A porta pra ele cria o pedido (com o contato da tela) e leva à
+  // /produtos, onde o pacote paga a música em aberto (migração 077).
+  const temPacote = planos.some((p) => (p.credits_granted ?? 0) > 0)
+  function verPacote() {
+    if (nome.trim().length < 2 || !EMAIL_RE.test(emailEfetivo)) {
+      mostrarErro("Deixe seu nome e e-mail logo abaixo pra ver o pacote.", nome.trim().length < 2 ? "campo-nome" : "campo-email")
+      return
+    }
+    handleFinalizar("pacote")
+  }
+
+  // Rótulo do botão da letra (desktop e barra do celular). Sem plano escolhido
+  // ele não promete preço: pede a escolha e, no toque, rola até os planos.
+  const rotuloQuererOuvir = submitting
+    ? <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Enviando…</>
+    : !planoPre
+      ? "Escolha o seu plano ↑"
+      : `${previaStatus === "revelado" ? "Quero ouvir cantada" : "Quero a música completa"} · R$ ${planoPre.price.toLocaleString("pt-BR", { minimumFractionDigits: 2 })} →`
 
   /* ================================================= */
   /* FINALIZAR                                         */
   /* ================================================= */
 
-  const handleFinalizar = async () => {
+  const handleFinalizar = async (destino?: "pacote") => {
     setError("")
     if (!termsAccepted) {
       mostrarErro("Para continuar, marque que aceita os Termos de Uso e a Política de Privacidade.", "aceite-termos")
@@ -1455,7 +1499,26 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
       // plano marcado em vez de pedir a mesma decisão de novo. Segue passando
       // por /produtos de propósito (e não direto pro checkout) porque é lá que
       // moram o cupom e o endereço dos planos com item físico.
-      router.push(`/produtos?orderId=${finalOrderId}${planoPre ? `&produto=${encodeURIComponent(planoPre.id)}` : ""}`)
+      //
+      // Desde 02/12/2026 o plano é escolhido na tela da letra, e o pedido vai
+      // DIRETO ao pagamento. A /produtos continua sendo o caminho quando ela
+      // tem algo a pedir que só ela sabe: prazo de entrega, endereço de item
+      // físico, o aviso de compra bloqueada no app, ou o pacote de créditos.
+      const plano = planoPre
+      const precisaDaProdutos =
+        destino === "pacote" || !plano || compraBloqueadaNoApp ||
+        !!plano.tem_prazos || (plano.category ?? "").toUpperCase().includes("PHYSICAL")
+      if (precisaDaProdutos) {
+        router.push(`/produtos?orderId=${finalOrderId}${plano ? `&produto=${encodeURIComponent(plano.id)}` : ""}`)
+        return
+      }
+      const qs = new URLSearchParams({
+        orderId: finalOrderId,
+        productId: plano.id,
+        productName: plano.name,
+        price: String(plano.price),
+      })
+      router.push(`/checkout?${qs.toString()}`)
     } catch {
       mostrarErro("Falha de conexão. Verifique sua internet.")
       setSubmitting(false)
@@ -2385,6 +2448,28 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                 </div>
               )}
 
+              {/* Plano + contato na própria tela da letra (02/12/2026).
+                  Esperando a letra ("gerando") não aparece: o momento é dela. */}
+              {previaStatus !== "gerando" && previaStatus !== "inicial" && (
+                <PlanosNaLetra
+                  planos={planosDeMusica}
+                  selecionado={planoPre}
+                  onSelecionar={(p) => {
+                    setPlanoPre(p)
+                    track("previa_letra", `plano:${p.id}`.slice(0, 120))
+                  }}
+                  nome={nome}
+                  setNome={setNome}
+                  email={email}
+                  setEmail={setEmail}
+                  emailDaConta={contaEmail}
+                  termsAccepted={termsAccepted}
+                  setTermsAccepted={setTermsAccepted}
+                  temHomenageado={!ehComposicao && !!honoreeName.trim()}
+                  onVerPacote={temPacote ? verPacote : undefined}
+                />
+              )}
+
               {/* ── Conferência: sempre disponível, em qualquer estado ──
                   Fora na B: ali ainda não há dados pra conferir nem corrigir
                   (eles vêm na tela seguinte). */}
@@ -2432,34 +2517,8 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
             {/* Botões de navegação — desktop */}
             {!showLeadCapture && (
               <>
-              {/* Termos: junto do botão que cria o pedido. Na A é o resumo
-                  (5); na B, a tela de dados (4), que vem depois do refrão. */}
-              {(modoHistoria ? step === 4 : step === 5) && (
-                <label id="aceite-termos" className="flex items-start gap-3 mt-8 cursor-pointer max-w-2xl scroll-mt-6 lg:scroll-mt-28">
-                  <input
-                    type="checkbox"
-                    checked={termsAccepted}
-                    onChange={(e) => setTermsAccepted(e.target.checked)}
-                    className="mt-1 w-4 h-4 accent-pink-500 shrink-0"
-                  />
-                  <span className="text-sm text-white/60 leading-relaxed">
-                    Li e concordo com os{" "}
-                    <a href="/legal/termos-de-uso" className="text-pink-400 underline">Termos de Uso</a>, a{" "}
-                    <a href="/legal/politica-de-privacidade" className="text-pink-400 underline">Política de Privacidade</a>, a{" "}
-                    <a href="/legal/licenca-de-uso" className="text-pink-400 underline">Licença de Uso da Música</a>{" "}
-                    e a{" "}
-                    <a href="/legal/reembolso-e-cancelamento" className="text-pink-400 underline">Política de Reembolso</a>, e{" "}
-                    <a href="/legal/consentimento" className="text-pink-400 underline">autorizo o tratamento dos meus dados</a>{" "}
-                    para a criação da música.
-                    {honoreeName.trim() ? (
-                      <> Declaro possuir{" "}
-                        <a href="/legal/autorizacao-dados-terceiros" className="text-pink-400 underline">autorização para fornecer os dados do homenageado</a>.
-                      </>
-                    ) : null}
-                  </span>
-                </label>
-              )}
-
+              {/* Termos: desde 02/12/2026 ficam na tela da letra, junto do
+                  botão que cria o pedido (app/criar/PlanosNaLetra.tsx). */}
               <div className="hidden lg:flex justify-between items-center mt-10">
                 {step >= 1 ? (
                   <button onClick={prevStep} disabled={submitting}
@@ -2477,20 +2536,11 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                       : "Continuar →"}
                   </button>
                 )}
-                {step === 5 && modoHistoria && (
-                  <button onClick={irParaDadosB}
-                          className="transition-all px-9 py-3.5 rounded-2xl text-base font-semibold text-white"
-                          style={{ background: "linear-gradient(135deg, #f0196b, #d946ef)", boxShadow: "0 4px 24px rgba(240,25,107,0.4)" }}>
-                    {previaStatus === "revelado" ? "Quero ouvir cantada →" : "Quero a música completa →"}
-                  </button>
-                )}
-                {step === 5 && !modoHistoria && (
-                  <button onClick={handleFinalizar} disabled={submitting}
+                {step === 5 && previaStatus !== "gerando" && previaStatus !== "inicial" && (
+                  <button onClick={quererOuvir} disabled={submitting}
                           className="transition-all px-9 py-3.5 rounded-2xl text-base font-semibold text-white disabled:opacity-60 flex items-center gap-3"
                           style={{ background: "linear-gradient(135deg, #f0196b, #d946ef)", boxShadow: "0 4px 24px rgba(240,25,107,0.4)" }}>
-                    {submitting ? (
-                      <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Enviando…</>
-                    ) : previaStatus === "revelado" ? "Quero ouvir cantada →" : "Finalizar e escolher produto →"}
+                    {rotuloQuererOuvir}
                   </button>
                 )}
               </div>
@@ -2512,7 +2562,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
             rolar o conteúdo pra caber campo + botão falhava em celular
             pequeno (iPhone SE: faltava 1px) e voltaria a falhar com qualquer
             pergunta mais longa; a barra fixa aparece em qualquer tamanho. */}
-        {(barraNoTeclado || (!showLeadCapture && step !== 1 && step !== 2)) && (
+        {(barraNoTeclado || (!showLeadCapture && step !== 1 && step !== 2 && !(step === 5 && (previaStatus === "gerando" || previaStatus === "inicial")))) && (
           <div className={`lg:hidden shrink-0 px-5 border-t border-white/[0.06] ${teclado ? "py-2" : "py-4"}`}
                style={{ background: "rgba(7,6,13,0.95)", backdropFilter: "blur(16px)" }}>
             {showLeadCapture ? (
@@ -2536,19 +2586,13 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                   ? <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />{classificando ? "Lendo a sua história…" : "Enviando…"}</>
                   : modoHistoria && step === 4 ? "Finalizar e escolher produto →" : "Continuar →"}
               </button>
-            ) : modoHistoria ? (
-              <button onClick={irParaDadosB}
-                      className="w-full py-4 rounded-2xl text-base font-semibold text-white"
-                      style={{ background: "linear-gradient(135deg, #f0196b, #d946ef)", boxShadow: "0 4px 24px rgba(240,25,107,0.4)" }}>
-                {previaStatus === "revelado" ? "Quero ouvir cantada →" : "Quero a música completa →"}
-              </button>
             ) : (
-              <button onClick={handleFinalizar} disabled={submitting}
+              <button onClick={quererOuvir} disabled={submitting}
                       className="w-full py-4 rounded-2xl text-base font-semibold text-white disabled:opacity-60 flex items-center justify-center gap-3"
-                      style={{ background: "linear-gradient(135deg, #f0196b, #d946ef)", boxShadow: "0 4px 24px rgba(240,25,107,0.4)" }}>
-                {submitting ? (
-                  <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Enviando…</>
-                ) : previaStatus === "revelado" ? "Quero ouvir cantada →" : "Finalizar e escolher produto →"}
+                      style={planoPre
+                        ? { background: "linear-gradient(135deg, #f0196b, #d946ef)", boxShadow: "0 4px 24px rgba(240,25,107,0.4)" }
+                        : { background: "transparent", border: "1.5px solid #f0196b", color: "#f9a8d4" }}>
+                {rotuloQuererOuvir}
               </button>
             )}
           </div>

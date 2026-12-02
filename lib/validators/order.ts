@@ -11,7 +11,11 @@ export const answerSchema = z.object({
 export const createOrderSchema = z.object({
   nome:         z.string().min(2, "Nome obrigatório"),
   email:        z.email("E-mail inválido"),
-  whatsapp:     z.string().min(10, "WhatsApp inválido").max(20),
+  // Opcional desde 02/12/2026: o link da música vai por e-mail, e o WhatsApp
+  // passou a ser pedido (opcional) só no pagamento. A coluna é NOT NULL, então
+  // ausente vira string vazia. Se vier, tem que parecer um telefone.
+  whatsapp:     z.string().max(20).optional().default("")
+                  .refine((v) => v === "" || v.replace(/\D/g, "").length >= 10, "WhatsApp inválido"),
   context:      z.string().min(1, "Ocasião obrigatória"),
   subcategory:  z.string().min(1, "Subcategoria obrigatória"),
   musicalStyle: z.string().min(1, "Estilo musical obrigatório"),

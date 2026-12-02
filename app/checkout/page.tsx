@@ -57,6 +57,33 @@ function CheckoutContent() {
   const [savingEmail, setSavingEmail] = useState(false)
   const [emailMsg, setEmailMsg] = useState("")
 
+  // WhatsApp opcional (02/12/2026): o wizard deixou de pedir. Aparece aqui
+  // só se o pedido não tem um, e é salvo ao sair do campo, se estiver certo.
+  // Serve pra avisar quando a música fica pronta; o link vai pelo e-mail.
+  const [whatsPedido, setWhatsPedido] = useState<string | null>(null)
+  const [whatsInput, setWhatsInput] = useState("")
+  const [whatsMsg, setWhatsMsg] = useState("")
+  const mascaraWhats = (v: string) => {
+    const d = v.replace(/\D/g, "").slice(0, 11)
+    if (d.length <= 2) return d.length ? `(${d}` : ""
+    if (d.length <= 7) return `(${d.slice(0, 2)}) ${d.slice(2)}`
+    return `(${d.slice(0, 2)}) ${d.slice(2, 7)}-${d.slice(7)}`
+  }
+  async function salvarWhats() {
+    const v = whatsInput.trim()
+    if (!v) { setWhatsMsg(""); return }
+    if (!/^\(\d{2}\) 9\d{4}-\d{4}$/.test(v)) { setWhatsMsg("Confira o número: DDD + 9 dígitos."); return }
+    setWhatsMsg("")
+    try {
+      const res = await fetch(`/api/orders/${orderId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ whatsapp: v }),
+      })
+      if (res.ok) { setWhatsPedido(v); setWhatsMsg("✓ Salvo. Avisamos por lá quando ficar pronta.") }
+    } catch { /* opcional: não trava o pagamento */ }
+  }
+
   async function saveEmail() {
     const v = emailInput.trim().toLowerCase()
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v)) { setEmailMsg("E-mail inválido."); return }
@@ -301,6 +328,7 @@ function CheckoutContent() {
       try {
         const d = await fetch(`/api/orders/${orderId}`, { cache: "no-store" }).then((r) => r.json())
         if (d?.order?.email) { payerEmailRef.current = d.order.email; setOrderEmail(d.order.email); setEmailInput(d.order.email) }
+        setWhatsPedido(typeof d?.order?.whatsapp === "string" ? d.order.whatsapp : "")
         if (d?.order?.paymentStatus === "PAID") {
           router.replace(`/sucesso?orderId=${orderIdSucesso}&status=approved`)
           return
@@ -664,6 +692,25 @@ function CheckoutContent() {
                   {emailMsg && <p className="text-red-400 text-sm mt-1.5">{emailMsg}</p>}
                 </div>
               )}
+            </div>
+          )}
+
+          {/* WhatsApp opcional — só pra quem ainda não deu um */}
+          {(status === "ready" || status === "loading") && whatsPedido === "" && (
+            <div className="mb-4 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
+              <label htmlFor="whats-checkout" className="text-[13px] text-white/60">
+                WhatsApp <span className="text-white/40">(opcional · avisamos quando a música ficar pronta)</span>
+              </label>
+              <input
+                id="whats-checkout"
+                type="tel" inputMode="tel" autoComplete="tel"
+                value={whatsInput}
+                onChange={(e) => setWhatsInput(mascaraWhats(e.target.value))}
+                onBlur={salvarWhats}
+                placeholder="(11) 99999-9999"
+                className="mt-1.5 w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2.5 text-base outline-none focus:border-pink-500"
+              />
+              {whatsMsg && <p className={`text-[13px] mt-1.5 ${whatsMsg.startsWith("✓") ? "text-emerald-300" : "text-red-400"}`}>{whatsMsg}</p>}
             </div>
           )}
 

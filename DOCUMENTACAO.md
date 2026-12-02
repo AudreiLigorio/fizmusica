@@ -215,6 +215,24 @@ Fonte da verdade é o **`orderId`** (não só `localStorage`, que some em navega
 
 **Próximo nível proposto (não feito):** tocar um trecho da **própria** música antes do pagamento (geração no Suno para quem viu a letra e deixou os dados) — junto com a rodada 2 do teste A/B, depois de 02/12.
 
+### 6.6 Plano e contato na tela da letra — fase 1 do funil em 4 telas (2026-12-02)
+
+**Por quê.** Na pamela-v4, 6 pessoas viram a letra pela versão B e só 1 abriu o pagamento. Entre a letra e o PIX havia três telas (dados → /produtos → pagamento), e a emoção da revelação esfriava no caminho. Funil-alvo combinado com o Audrei: **história → estilo → letra + planos → pagamento**. Esta é a fase 1. A fase 2 é o fluxo único (fim do A/B, com o "Me ajude a contar a história" em janela e os campos essenciais da ocasião na tela de estilo). A fase 3 é o "Adicionar fotos" pelo valor cheio.
+
+**Como ficou** (`app/criar/PlanosNaLetra.tsx`, abaixo da letra revelada, nas versões A e B):
+- **Todos os planos de música** aparecem: Essencial, Retrospectiva e Premium. O pacote de créditos fica de fora e entra só pelo link "Vai fazer várias músicas? Ver o pacote com 10", que leva à /produtos.
+- O plano que veio do anúncio ou da home (`?produto=`) já vem marcado e aberto. Sem origem, nenhum vem marcado, e o botão diz **"Escolha o seu plano ↑"**: ao tocar, ele rola até os planos e avisa.
+- Os detalhes abrem ali mesmo, um plano por vez, com a lista ✓/✕ que agora vive em `lib/planoItens.ts`. A /produtos usa a mesma lista, então as duas telas nunca prometem coisas diferentes. "▶ Ver como fica" abre a `VerComoFica`.
+- **Contato:** só nome e e-mail ("O link da música chega no seu e-mail."). Para quem está logado, o e-mail da conta aparece como texto. Os termos também ficam aqui.
+- O botão fixo diz **"Quero ouvir cantada · R$ X →"**. O pedido nasce nesse clique e vai **direto ao /checkout** com o plano escolhido.
+- Nestes casos o pedido ainda passa pela /produtos: pacote escolhido, nenhum plano escolhido, compra bloqueada no app (`useBloquearCompraNoApp`), produto com prazos de entrega ou produto físico. Cupom e crédito continuam funcionando, porque o checkout tem os dois.
+
+**WhatsApp virou opcional** (`lib/validators/order.ts`, que aceita `""`; e o passo 4). No /checkout, se o pedido não tem WhatsApp, aparece um campo opcional "avisamos quando a música ficar pronta". Ele salva ao sair do campo, via `PATCH /api/orders/[id]`.
+
+**Na versão B** os dados saíram do fim do wizard (estilo → letra → pagamento). Sessão retomada no passo 4 cai no 5. A versão A segue igual até a fase 2.
+
+**Medição.** `previa_letra:plano:<id>` ao escolher o plano na letra; `recepcao:historia_quero` (B) ou `previa_letra:quero_ouvir` (A) no clique do botão.
+
 ## 7. Rotas (resumo)
 
 ### 7.1 Páginas públicas

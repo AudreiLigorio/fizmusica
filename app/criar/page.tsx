@@ -35,9 +35,17 @@ async function carregarPlanos(): Promise<PlanoResumo[]> {
   try {
     const { data } = await createServerClient()
       .from("products")
-      .select("id, name, price, photo_limit, feat_lyrics_sync, credits_granted")
+      .select("id, name, price, photo_limit, feat_lyrics_sync, feat_qrcode, feat_revision, category, credits_granted, product_delivery_options(id)")
       .eq("active", true)
-    return (data ?? []).map((p) => ({ id: p.id, name: p.name, price: Number(p.price), photo_limit: p.photo_limit, feat_lyrics_sync: p.feat_lyrics_sync, credits_granted: p.credits_granted }))
+    return (data ?? []).map((p) => ({
+      id: p.id, name: p.name, price: Number(p.price), photo_limit: p.photo_limit,
+      feat_lyrics_sync: p.feat_lyrics_sync, feat_qrcode: p.feat_qrcode, feat_revision: p.feat_revision,
+      category: p.category, credits_granted: p.credits_granted,
+      // Plano com prazo a escolher ou item físico ainda passa pela /produtos
+      // (é lá que moram o prazo e o endereço). Os planos de música de hoje
+      // não têm nenhum dos dois e vão da letra direto ao pagamento.
+      tem_prazos: Array.isArray(p.product_delivery_options) && p.product_delivery_options.length > 0,
+    }))
   } catch {
     return []
   }
