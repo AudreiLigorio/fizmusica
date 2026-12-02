@@ -70,6 +70,8 @@ export type SessionWizardData = {
   // do subtema, e sim de lib/wizardHistoria.ts. Ver o comentário de lá.
   modoHistoria?: boolean
   perguntaExtra?: string
+  /** Essenciais da ocasião respondidos na tela de estilo (fase 2b). */
+  essenciais?: string[]
 }
 
 // Mesma coisa, porém a partir da sessão do wizard — usado pela prévia da letra,
@@ -105,7 +107,7 @@ export async function buildSessionContext(data: SessionWizardData): Promise<stri
         emotion: data.emotion ?? null,
         honoreeName: data.honoreeName?.trim() || null,
       },
-      perguntasDaHistoria(data.perguntaExtra).map((q) => ({ question: q, answer: respostas[q] ?? "" }))
+      perguntasDaHistoria(data.perguntaExtra, data.essenciais).map((q) => ({ question: q, answer: respostas[q] ?? "" }))
     )
   }
 

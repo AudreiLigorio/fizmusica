@@ -40,10 +40,29 @@ export const PERGUNTA_HISTORIA = "Conte a história"
  * (ordem das respostas na prévia). Se as duas divergirem, a prévia gera um
  * contexto diferente do pedido e a letra vista antes de pagar é descartada.
  */
-export function perguntasDaHistoria(perguntaExtra?: string | null): string[] {
+export function perguntasDaHistoria(perguntaExtra?: string | null, essenciais?: string[] | null): string[] {
   const extra = (perguntaExtra ?? "").trim()
-  return extra ? [PERGUNTA_HISTORIA, extra] : [PERGUNTA_HISTORIA]
+  // Essenciais da ocasião que a história não trouxe (fase 2b, 02/12/2026):
+  // respondidos na tela de estilo, entram DEPOIS da história e da extra.
+  // Todos obrigatórios — nunca vão vazios pro pedido nem pra prévia.
+  const ess = (essenciais ?? []).map((e) => e.trim()).filter((e) => e && e !== extra && e !== PERGUNTA_HISTORIA)
+  return [PERGUNTA_HISTORIA, ...(extra ? [extra] : []), ...ess]
 }
+
+/** As 15 emoções da tela de estilo (o texto inteiro é o que vai pro pedido). */
+export const EMOCOES = [
+  "💖 Emocionante",  "❤️ Romântica",
+  "☀️ Alegre",       "🎉 Divertida",
+  "😭 Profunda",     "🙏 Inspiradora",
+  "⚡ Energético",   "😤 Agressivo",
+  "😰 Tenso",        "😌 Calmo",
+  "🌿 Relaxante",    "📼 Nostálgico",
+  "🕯️ Íntimo",      "🌧️ Melancólico",
+  "😢 Triste",
+] as const
+
+/** Quantas emoções aparecem antes do "Ver todas". */
+export const EMOCOES_VISIVEIS = 6
 
 /** Sessão/pedido que veio da B, reconhecido pelas próprias respostas. */
 export function ehRespostaDaHistoria(perguntas: string[]): boolean {

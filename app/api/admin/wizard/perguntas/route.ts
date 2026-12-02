@@ -8,6 +8,10 @@ const schema = z.object({
   placeholder:    z.string().optional(),
   type:           z.enum(["text", "textarea", "select"]).default("text"),
   required:       z.boolean().default(true),
+  // Fase 2b (migração 080): essencial = aparece no estilo quando a história
+  // não trouxe; opcoes = botões (type "select") ou sugestões tocáveis.
+  essencial:      z.boolean().default(false),
+  opcoes:         z.array(z.string().trim().min(1).max(120)).max(12).default([]),
   sort_order:     z.number().int().nonnegative().optional(),
 })
 

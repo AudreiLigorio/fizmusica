@@ -7,6 +7,8 @@ const schema = z.object({
   placeholder: z.string().optional(),
   type:        z.enum(["text", "textarea", "select"]).optional(),
   required:    z.boolean().optional(),
+  essencial:   z.boolean().optional(),
+  opcoes:      z.array(z.string().trim().min(1).max(120)).max(12).optional(),
   sort_order:  z.number().int().nonnegative().optional(),
 })
 

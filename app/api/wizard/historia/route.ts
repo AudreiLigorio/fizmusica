@@ -11,7 +11,10 @@ export const maxDuration = 30
 
 // Wizard "campo primeiro" (versão B do teste A/B — ver lib/wizardHistoria.ts).
 //
-// POST { historia, nome, dica? } → { ok: true, context, subcategory, pergunta }
+// POST { historia, nome, dica?, fixo? } → { ok: true, context, subcategory, pergunta, essenciais, ritmos, emocoes }
+//   `fixo` = {context, subcategory} escolhidos à mão ("Trocar"): a IA só diz
+//   quais essenciais dessa ocasião a história não trouxe, e sugere ritmos e
+//   emoções (fase 2b, 02/12/2026).
 //                                  { ok: false }  (o wizard pede o tema numa lista)
 //
 // Pública (o visitante ainda não deu dado nenhum), então tem teto por IP por
@@ -37,6 +40,9 @@ export async function POST(req: NextRequest) {
   const historia = typeof b?.historia === "string" ? b.historia.trim() : ""
   const nome = typeof b?.nome === "string" ? b.nome.trim().slice(0, 80) : ""
   const dica = typeof b?.dica === "string" ? b.dica.trim().slice(0, 40) : null
+  const fixo = b?.fixo && typeof b.fixo.context === "string" && typeof b.fixo.subcategory === "string"
+    ? { context: b.fixo.context.slice(0, 120), subcategory: b.fixo.subcategory.slice(0, 120) }
+    : null
 
   if (historia.length < HISTORIA_MIN || historia.length > HISTORIA_MAX || !nome) {
     return NextResponse.json({ ok: false }, { status: 400 })
@@ -58,7 +64,7 @@ export async function POST(req: NextRequest) {
           supabase.from("preview_rate_limit").select("count").eq("ip_hash", ipHash).eq("day", dia).maybeSingle(),
         ]).then(([settings, { data }]) => ({ count: data?.count ?? 0, teto: settings.previewMaxIpDay }))
       : Promise.resolve(null),
-    classificarHistoria({ historia, nome, dica }),
+    classificarHistoria({ historia, nome, dica, fixo }),
   ])
   if (usadas && usadas.count >= usadas.teto) return NextResponse.json({ ok: false })
   if (!r) return NextResponse.json({ ok: false })
@@ -76,5 +82,8 @@ export async function POST(req: NextRequest) {
     })
   }
 
-  return NextResponse.json({ ok: true, context: r.context, subcategory: r.subcategory, pergunta: r.pergunta })
+  return NextResponse.json({
+    ok: true, context: r.context, subcategory: r.subcategory, pergunta: fixo ? null : r.pergunta,
+    essenciais: r.essenciais, ritmos: r.ritmos, emocoes: r.emocoes,
+  })
 }

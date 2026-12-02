@@ -1,6 +1,9 @@
 import { createServerClient } from "@/lib/supabase"
 
-export type WizardQuestion    = { id: string; label: string; sort_order: number }
+// `type`: "select" = botões com as `opcoes`; texto = campo, e aí `opcoes`
+// são sugestões tocáveis. `essencial`: a letra sai errada sem ela (migração
+// 080) — aparece na tela de estilo quando a história não trouxe.
+export type WizardQuestion    = { id: string; label: string; sort_order: number; type?: string | null; essencial?: boolean | null; opcoes?: string[] | null }
 export type WizardSubcategory = { id: string; label: string; emoji: string; slug: string; sort_order: number; wizard_questions: WizardQuestion[] }
 export type WizardOccasion    = { id: string; label: string; emoji: string; slug: string; wizard_subcategories: WizardSubcategory[] }
 
@@ -16,7 +19,7 @@ export async function getWizardOccasions(): Promise<WizardOccasion[]> {
       wizard_subcategories (
         id, label, emoji, slug, sort_order,
         wizard_questions (
-          id, label, sort_order
+          id, label, sort_order, type, essencial, opcoes
         )
       )
     `)

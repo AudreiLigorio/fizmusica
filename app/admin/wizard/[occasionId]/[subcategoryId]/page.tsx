@@ -12,7 +12,7 @@ async function getData(occasionId: string, subcategoryId: string) {
     supabase.from("wizard_occasions").select("id, label, emoji").eq("id", occasionId).single(),
     supabase.from("wizard_subcategories").select("id, label, emoji").eq("id", subcategoryId).single(),
     supabase.from("wizard_questions")
-      .select("id, label, type, required, sort_order")
+      .select("id, label, type, required, sort_order, essencial, opcoes")
       .eq("subcategory_id", subcategoryId)
       .order("sort_order", { ascending: true }),
   ])
@@ -51,7 +51,11 @@ export default async function AdminWizardPerguntas({
             <span className="text-gray-600 text-sm w-6 text-right">{i + 1}</span>
             <div className="flex-1">
               <p className="text-sm font-medium">{q.label}</p>
-              <p className="text-xs text-gray-600">{q.type}{!q.required ? " · opcional" : ""}</p>
+              <p className="text-xs text-gray-600">
+                {q.type === "select" ? "escolha" : q.type}{!q.required ? " · opcional" : ""}
+                {q.essencial ? <span className="ml-2 text-pink-400 font-semibold">★ essencial</span> : null}
+                {q.opcoes?.length ? <span className="ml-2">· {q.opcoes.join(" / ")}</span> : null}
+              </p>
             </div>
             <QuestionActions mode="edit" subcategoryId={subcategoryId} question={q} nextOrder={questions.length} />
           </div>

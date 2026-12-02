@@ -3,7 +3,7 @@
 import { useState } from "react"
 import { useRouter } from "next/navigation"
 
-type Question = { id: string; label: string; type: string; required: boolean; sort_order: number }
+type Question = { id: string; label: string; type: string; required: boolean; sort_order: number; essencial?: boolean | null; opcoes?: string[] | null }
 
 export default function QuestionActions({
   mode, subcategoryId, question, nextOrder,
@@ -17,12 +17,18 @@ export default function QuestionActions({
   const [label, setLabel] = useState(question?.label ?? "")
   const [type, setType] = useState(question?.type ?? "text")
   const [required, setRequired] = useState(question?.required ?? true)
+  const [essencial, setEssencial] = useState(question?.essencial ?? false)
+  const [opcoesTxt, setOpcoesTxt] = useState((question?.opcoes ?? []).join("\n"))
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState("")
   const router = useRouter()
 
   const handleSave = async () => {
     setError("")
+    const opcoes = opcoesTxt.split("\n").map((x) => x.trim()).filter(Boolean)
+    if (type === "select" && opcoes.length < 2) { setError("Escolha precisa de pelo menos 2 opções (uma por linha)."); return }
+    // Essencial nunca é opcional: resposta vazia quebraria o pedido.
+    const req = essencial ? true : required
     setSaving(true)
     const res = await fetch(
       mode === "create"
@@ -33,8 +39,8 @@ export default function QuestionActions({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(
           mode === "create"
-            ? { subcategory_id: subcategoryId, label, type, required, sort_order: nextOrder }
-            : { label, type, required }
+            ? { subcategory_id: subcategoryId, label, type, required: req, sort_order: nextOrder, essencial, opcoes }
+            : { label, type, required: req, essencial, opcoes }
         ),
       }
     )
@@ -87,9 +93,24 @@ export default function QuestionActions({
           className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-pink-500">
           <option value="text">Texto curto</option>
           <option value="textarea">Texto longo</option>
-          <option value="select">Seleção</option>
+          <option value="select">Escolha (botões)</option>
         </select>
       </div>
+      <div>
+        <label className="text-xs text-gray-500 mb-1 block">
+          {type === "select" ? "Opções (uma por linha) — viram botões" : "Sugestões tocáveis (uma por linha, opcional) — preenchem o campo"}
+        </label>
+        <textarea value={opcoesTxt} onChange={(e) => setOpcoesTxt(e.target.value)} rows={3}
+          placeholder={type === "select" ? "Menino\nMenina\nAinda não sei" : "Quer namorar comigo?"}
+          className="w-full bg-black/40 border border-white/10 rounded-xl px-3 py-2 text-sm outline-none focus:border-pink-500" />
+      </div>
+      <label className="flex items-start gap-2 text-sm text-gray-400 cursor-pointer">
+        <input type="checkbox" checked={essencial} onChange={(e) => setEssencial(e.target.checked)} className="accent-pink-500 mt-1" />
+        <span>
+          Essencial — sem ela a letra sai errada (ex.: sexo do bebê, a frase do pedido).
+          <span className="block text-xs text-gray-600">Quem conta a história vê esta pergunta na tela de estilo só se a história não trouxe a resposta. Sempre obrigatória.</span>
+        </span>
+      </label>
       <label className="flex items-center gap-2 text-sm text-gray-400 cursor-pointer">
         <input type="checkbox" checked={required} onChange={(e) => setRequired(e.target.checked)} className="accent-pink-500" />
         Obrigatória

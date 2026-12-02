@@ -244,7 +244,25 @@ Fonte da verdade é o **`orderId`** (não só `localStorage`, que some em navega
 - **A tela de dados (passo 4) saiu de todos os caminhos.** O estilo vai sempre pra letra, onde estão nome e e-mail. Sessão antiga parada no 4 volta pra letra. O "Corrigir meus dados" do resumo saiu, porque os campos estão na própria tela.
 - Rótulo do topo: "Etapa 1 de 4 · Sua história", "2 de 4 · Estilo", "3 de 4 · Sua letra". O pagamento é a 4ª.
 - Novos eventos: `recepcao:ajuda_concluida`. O evento `historia_guiado` agora marca a abertura da janela.
-- **Ainda não feito (fase 2b):** campos essenciais da ocasião na tela de estilo, emoções (6 da ocasião + "ver todas"), selo "combina" no ritmo e, no admin, essencial/sugestões/tipo escolha nas perguntas.
+
+**Fase 2b — essenciais, sugestões e admin (2026-12-02).**
+- **Migração 080.** `wizard_questions` ganhou `essencial` (boolean) e `opcoes` (text[]). `type='select'` (já existia no enum, nunca usado) vira **botões** com as `opcoes`. Em pergunta de texto, `opcoes` são **sugestões tocáveis**. Dados iniciais:
+  - Chá revelação: a pergunta 3 virou "Menino ou menina?" (Menino / Menina / Ainda não sei), e entrou "Qual o nome do bebê?" com a sugestão "Ainda não escolhemos".
+  - Homenagem a Família: sexo em botões, e o nome também é essencial.
+  - Pedidos de namoro e de casamento: a frase do pedido, com sugestões.
+- **Admin** (`/admin/wizard/…/{subtema}`): casa "Essencial", campo de opções ou sugestões (uma por linha) e tipo "Escolha (botões)". Essencial é **sempre obrigatória**, porque resposta vazia quebraria o pedido (`answer` exige texto) e mudaria o contexto da letra.
+- **IA** (`classificarHistoria`, a mesma chamada que escolhe a ocasião) devolve também:
+  - `essenciais`: os da ocasião que a história **não** respondeu, por código E1, E2…, nunca pelo texto da pergunta;
+  - `ritmos`: até 3, da lista oficial;
+  - `emocoes`: 6, da lista de 15.
+  Resposta estranha mostra **todos** os essenciais da ocasião. Testado com Gemini real em 4 histórias: chá sem sexo pede os 2, chá com "menina, Helena" não pede nada, pedido de namoro pede a frase, despedida de pet traz emoções tristes e íntimas.
+- **Tela de estilo:**
+  - Bloco "Pra letra ficar certinha" no topo, só com os essenciais que faltam, validados antes do estilo.
+  - Selo **"combina"** nos ritmos sugeridos. A IA não escolhe nada: é só sugestão.
+  - **6 emoções** (as da IA; sem IA, as 6 primeiras) + "Ver todas as 15 emoções". Se a emoção escolhida não está entre as 6, a lista abre inteira.
+- **"Trocar" a ocasião** chama `/api/wizard/historia` com `fixo` (a ocasião escolhida), e a IA confere os essenciais **dessa** ocasião. Enquanto isso, o "Continuar" espera.
+- **Ordem no pedido e na prévia:** `perguntasDaHistoria(extra, essenciais)` = história → extra → essenciais. Fonte única no wizard e em `buildSessionContext` (sessão grava `essenciais`). Retomada por `?orderId` devolve as perguntas depois da história como essenciais, na mesma ordem (o contexto só depende da ordem).
+- **Janela guiada:** pergunta de escolha vira botões (um toque responde e avança) e texto mostra as sugestões. Campo curto aceita 1 caractere (nome "Lu").
 
 ## 7. Rotas (resumo)
 

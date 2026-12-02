@@ -34,7 +34,7 @@ function suggestEmailTypo(email: string): string | null {
   return near ? `${local}@${near}` : null
 }
 
-type WizardQuestion    = { id: string; label: string; sort_order: number }
+type WizardQuestion    = { id: string; label: string; sort_order: number; type?: string | null; essencial?: boolean | null; opcoes?: string[] | null }
 type WizardSubcategory = { id: string; label: string; emoji: string; slug: string; sort_order: number; wizard_questions: WizardQuestion[] }
 type WizardOccasion    = { id: string; label: string; emoji: string; slug: string; wizard_subcategories: WizardSubcategory[] }
 
@@ -58,6 +58,11 @@ type SessionData = {
   modoHistoria?: boolean
   perguntaExtra?: string
   dicaOcasiao?: string
+  // Fase 2b (02/12/2026): essenciais da ocasião que a história não trouxe e
+  // as sugestões da IA pra tela de estilo.
+  essenciais?: string[]
+  sugestaoRitmos?: string[]
+  sugestaoEmocoes?: string[]
 }
 
 import { track } from "@/lib/track"
@@ -69,7 +74,7 @@ import { TEMA_AUTORAL } from "@/app/components/BannerOcasioes"
 import RecepcaoAnuncio from "./RecepcaoAnuncio"
 import { PrimeiraTelaHistoria, PerguntaExtraTela, TemaEntendido } from "./HistoriaB"
 import {
-  AB_HISTORIA, PERGUNTA_HISTORIA, HISTORIA_MIN, perguntasDaHistoria, ehRespostaDaHistoria,
+  AB_HISTORIA, PERGUNTA_HISTORIA, HISTORIA_MIN, perguntasDaHistoria, ehRespostaDaHistoria, EMOCOES, EMOCOES_VISIVEIS,
   type VarianteHistoria,
 } from "@/lib/wizardHistoria"
 import { ComposicaoSuspense, RevelacaoLetra } from "./RevelacaoLetra"
@@ -397,6 +402,18 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
   // Janela por cima da tela: "completo" = tema → subtema → perguntas (o
   // caminho guiado); "tema" = só trocar a ocasião (quem escreveu a história).
   const [ajuda, setAjuda] = useState<null | "completo" | "tema">(null)
+  // ── Fase 2b: o que a IA leu da história pra tela de estilo ──
+  // `essenciais`: rótulos das perguntas essenciais da ocasião (catálogo,
+  // migração 080) que a história NÃO respondeu. Aparecem no topo do estilo e
+  // entram no pedido depois da história (perguntasDaHistoria). Ritmos e
+  // emoções são só SUGESTÃO: selo "combina" e as 6 emoções que aparecem
+  // primeiro — a pessoa escolhe.
+  const [essenciais, setEssenciais] = useState<string[]>([])
+  const [sugestaoRitmos, setSugestaoRitmos] = useState<string[]>([])
+  const [sugestaoEmocoes, setSugestaoEmocoes] = useState<string[]>([])
+  const [todasEmocoes, setTodasEmocoes] = useState(false)
+  // "Trocar" a ocasião: a IA confere de novo o que falta pra nova ocasião.
+  const [reavaliando, setReavaliando] = useState(false)
   const [classificando, setClassificando] = useState(false)
   // A IA não conseguiu escolher o tema: o passo 2 vira "escolha a ocasião".
   const [temaFalhou, setTemaFalhou] = useState(false)
@@ -689,6 +706,9 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
       modoHistoria,
       perguntaExtra,
       dicaOcasiao,
+      essenciais,
+      sugestaoRitmos,
+      sugestaoEmocoes,
       ...overrides,
     }
   }
@@ -752,7 +772,14 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     // pedidos NA tela da letra. Sessão antiga parada no 4 volta pra letra,
     // onde os campos estão.
     if (step === 4) setStep(5)
-    setPerguntaExtra(data.perguntaExtra ?? (modo ? (perguntasSalvas[1] ?? "") : ""))
+    // Retomada pelo PEDIDO (sem os campos da sessão): as perguntas depois da
+    // história voltam como essenciais, na MESMA ordem — o contexto da letra
+    // só depende da ordem, então sai igual ao do pedido.
+    const semCamposDaSessao = data.perguntaExtra === undefined && data.essenciais === undefined
+    setPerguntaExtra(data.perguntaExtra ?? "")
+    setEssenciais(data.essenciais ?? (modo && semCamposDaSessao ? perguntasSalvas.slice(1) : []))
+    setSugestaoRitmos(data.sugestaoRitmos ?? [])
+    setSugestaoEmocoes(data.sugestaoEmocoes ?? [])
     setDicaOcasiao(data.dicaOcasiao ?? "")
     ultimaClassificada.current = modo ? `${data.answers?.[PERGUNTA_HISTORIA] ?? ""}|${data.dicaOcasiao ?? ""}` : ""
     // orderId só entra na sessão DEPOIS que handleFinalizar cria o pedido, o que
@@ -790,6 +817,9 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     setModoHistoria(true)
     setPerguntaExtra("")
     setDicaOcasiao("")
+    setEssenciais([])
+    setSugestaoRitmos([])
+    setSugestaoEmocoes([])
     setTemaFalhou(false)
     temaManual.current = false
     ultimaClassificada.current = ""
@@ -850,12 +880,12 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
   const questions = useMemo((): string[] => {
     // Versão B: as perguntas são a história + a extra (se houver), não as do
     // subtema. Mesma lista que o servidor usa pra ordenar a prévia.
-    if (modoHistoria) return perguntasDaHistoria(perguntaExtra)
+    if (modoHistoria) return perguntasDaHistoria(perguntaExtra, essenciais)
     if (!selectedContext || !selectedSubcategory) return []
     const occasion = occasions.find((o) => o.label === selectedContext)
     const sub = occasion?.wizard_subcategories.find((s) => s.label === selectedSubcategory)
     return sub?.wizard_questions.map((q) => q.label) ?? []
-  }, [selectedContext, selectedSubcategory, occasions, modoHistoria, perguntaExtra])
+  }, [selectedContext, selectedSubcategory, occasions, modoHistoria, perguntaExtra, essenciais])
 
   const currentQuestion = questions[questionStep]
 
@@ -1040,6 +1070,12 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
 
       advanceQuestion()
       return
+    }
+
+    if (step === 3 && modoHistoria) {
+      if (reavaliando) { mostrarErro("Só um instante: estamos conferindo a ocasião.", "secao-tema"); return }
+      const i = essenciais.findIndex((e) => !(answers[e] ?? "").trim())
+      if (i >= 0) { mostrarErro(`Falta responder: ${essenciais[i]}`, `essencial-${i}`); return }
     }
 
     if (step === 3) {
@@ -1307,12 +1343,19 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     }
 
     setClassificando(true)
-    let r: { ok?: boolean; context?: string; subcategory?: string; pergunta?: string | null } | null = null
+    let r: {
+      ok?: boolean; context?: string; subcategory?: string; pergunta?: string | null
+      essenciais?: string[]; ritmos?: string[]; emocoes?: string[]
+    } | null = null
+    // Ocasião escolhida à mão antes: a IA só confere o que falta PRA ELA.
+    const fixo = temaManual.current && selectedContext && selectedSubcategory
+      ? { context: selectedContext, subcategory: selectedSubcategory }
+      : null
     try {
       const res = await fetch("/api/wizard/historia", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ historia: hist, nome: nomeH, dica: dicaOcasiao || null }),
+        body: JSON.stringify({ historia: hist, nome: nomeH, dica: dicaOcasiao || null, fixo }),
       })
       r = await res.json().catch(() => null)
     } catch { /* cai no "escolha a ocasião" */ }
@@ -1327,9 +1370,18 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     let sub = veioDoGuiado ? "" : selectedSubcategory
     if (deuCerto && !temaManual.current) { ctx = r!.context!; sub = r!.subcategory! }
     const extra = deuCerto ? (r!.pergunta ?? "").trim() : ""
+    const ess = deuCerto && Array.isArray(r!.essenciais) ? r!.essenciais.filter((e) => typeof e === "string") : []
     // Pergunta nova = resposta antiga não serve mais (era de outra pergunta).
     const respostas: Record<string, string> = { [PERGUNTA_HISTORIA]: hist }
     if (extra && extra === perguntaExtra && answers[extra]) respostas[extra] = answers[extra]
+    // Essencial que continua (mesma ocasião) mantém o que a pessoa já marcou.
+    for (const e of ess) if (answers[e]) respostas[e] = answers[e]
+    const ritmosIA = deuCerto && Array.isArray(r!.ritmos) ? r!.ritmos : []
+    const emocoesIA = deuCerto && Array.isArray(r!.emocoes) ? r!.emocoes : []
+    setEssenciais(ess)
+    setSugestaoRitmos(ritmosIA)
+    setSugestaoEmocoes(emocoesIA)
+    if (ess.length) track("recepcao", "essenciais")
 
     ultimaClassificada.current = chave
     const falhou = !ctx || !sub
@@ -1352,6 +1404,9 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
       answers: respostas,
       honoreeName: nomeH,
       modoHistoria: true,
+      essenciais: ess,
+      sugestaoRitmos: ritmosIA,
+      sugestaoEmocoes: emocoesIA,
     }), proximo, sid)
   }
 
@@ -1373,6 +1428,34 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     setSelectedSubcategory(sub)
     setTemaFalhou(false)
     saveSession(buildSessionData({ selectedContext: ctx, selectedSubcategory: sub }), step)
+    reavaliarEssenciais(ctx, sub)
+  }
+
+  // Ocasião nova = essenciais novos. A IA confere quais a história já
+  // responde; se ela falhar, aparecem todos os da ocasião (perguntar a mais
+  // é chato, letra errada é pior).
+  async function reavaliarEssenciais(ctx: string, sub: string) {
+    const doCatalogo = occasions.find((o) => o.label === ctx)?.wizard_subcategories
+      .find((x) => x.label === sub)?.wizard_questions.filter((q) => q.essencial).map((q) => q.label) ?? []
+    if (!doCatalogo.length) {
+      setEssenciais([])
+      saveSession(buildSessionData({ selectedContext: ctx, selectedSubcategory: sub, essenciais: [] }), step)
+      return
+    }
+    setReavaliando(true)
+    let ess = doCatalogo
+    try {
+      const res = await fetch("/api/wizard/historia", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ historia: historia.trim(), nome: honoreeName.trim(), fixo: { context: ctx, subcategory: sub } }),
+      })
+      const j = await res.json().catch(() => null)
+      if (j?.ok && Array.isArray(j.essenciais)) ess = j.essenciais.filter((e: unknown) => typeof e === "string" && doCatalogo.includes(e))
+    } catch { /* fica com todos os do catálogo */ }
+    setReavaliando(false)
+    setEssenciais(ess)
+    saveSession(buildSessionData({ selectedContext: ctx, selectedSubcategory: sub, essenciais: ess }), step)
   }
 
   // "Me ajude a contar a história": abre a janela do caminho guiado.
@@ -1597,6 +1680,16 @@ EMOÇÃO: ${emotion}
 NOME: ${nome}
 E-MAIL: ${email}
 WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
+
+  // Emoções na tela de estilo (fase 2b): 6 + "Ver todas". Ver o comentário
+  // junto da lista.
+  const todasAsEmocoes = EMOCOES as readonly string[]
+  const sugeridas = sugestaoEmocoes.filter((e) => todasAsEmocoes.includes(e))
+  const emocoesTopo = sugeridas.length === EMOCOES_VISIVEIS ? sugeridas : todasAsEmocoes.slice(0, EMOCOES_VISIVEIS)
+  const emocoesNaTela = todasEmocoes || (emotion && !emocoesTopo.includes(emotion)) ? todasAsEmocoes : emocoesTopo
+  // Perguntas do catálogo da ocasião atual: tipo e opções dos essenciais.
+  const perguntasDoSub = occasions.find((o) => o.label === selectedContext)
+    ?.wizard_subcategories.find((x) => x.label === selectedSubcategory)?.wizard_questions ?? []
 
   // Recepção do anúncio na tela: sem barra de etapas, "Etapa 1 de 5" nem
   // Voltar — para quem ainda está decidindo se quer, aquilo era formulário
@@ -2230,6 +2323,63 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                   />
                 </div>
               )}
+
+              {/* ── Essenciais da ocasião que a história não trouxe (fase 2b) ──
+                  Ex.: chá revelação sem dizer se é menino ou menina. Tipo
+                  "select" vira botões; texto ganha sugestões tocáveis. */}
+              {modoHistoria && reavaliando && (
+                <p className="mb-4 text-sm text-white/55 animate-pulse">Conferindo o que a letra precisa pra essa ocasião…</p>
+              )}
+              {modoHistoria && !reavaliando && essenciais.length > 0 && (
+                <div id="secao-essenciais" className="mb-6 rounded-2xl border border-pink-500/40 bg-pink-500/[0.06] p-4 scroll-mt-6 lg:scroll-mt-28">
+                  <h2 className="text-base font-bold mb-3">Pra letra ficar certinha</h2>
+                  <div className="flex flex-col gap-4">
+                    {essenciais.map((label, i) => {
+                      const q = perguntasDoSub.find((x) => x.label === label)
+                      const opcoes = (q?.opcoes ?? []).filter(Boolean)
+                      const valor = answers[label] ?? ""
+                      const setValor = (v: string) => setAnswers((prev) => ({ ...prev, [label]: v }))
+                      return (
+                        <div key={label} id={`essencial-${i}`} className="scroll-mt-6 lg:scroll-mt-28">
+                          <p className="text-[15px] font-semibold mb-2">{label}</p>
+                          {q?.type === "select" && opcoes.length ? (
+                            <div className="flex flex-wrap gap-2">
+                              {opcoes.map((op) => (
+                                <button key={op} type="button" aria-pressed={valor === op} onClick={() => setValor(op)}
+                                        className={`rounded-xl px-4 py-2.5 border text-[15px] font-medium transition-colors ${
+                                          valor === op ? "border-pink-500 bg-pink-500/15 text-white" : "border-white/15 bg-black/30 text-white/85"
+                                        }`}>
+                                  {op}
+                                </button>
+                              ))}
+                            </div>
+                          ) : (
+                            <>
+                              <input
+                                value={valor}
+                                onChange={(e) => setValor(e.target.value)}
+                                maxLength={300}
+                                aria-label={label}
+                                className="w-full rounded-xl px-3 py-2.5 border border-white/15 bg-black/30 text-base text-white outline-none focus:border-pink-500"
+                              />
+                              {opcoes.length > 0 && (
+                                <div className="flex flex-wrap gap-1.5 mt-2">
+                                  {opcoes.map((op) => (
+                                    <button key={op} type="button" onClick={() => setValor(op)}
+                                            className="rounded-full px-3 py-1.5 text-[13px] border border-white/15 bg-black/30 text-white/80">
+                                      {op}
+                                    </button>
+                                  ))}
+                                </div>
+                              )}
+                            </>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
               <div className="mb-4">
                 <h1 className="text-xl font-bold tracking-tight">Defina o estilo</h1>
               </div>
@@ -2259,6 +2409,9 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                       }`}
                     >
                       {item}
+                      {sugestaoRitmos.includes(item) && (
+                        <span className="ml-1.5 align-middle inline-block rounded-full px-1.5 py-0.5 text-[11px] font-semibold text-pink-300 border border-pink-500/50">combina</span>
+                      )}
                     </button>
                   ))}
                 </div>
@@ -2311,17 +2464,12 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                 {faltaNoEstilo === "emocao" && !emotion && (
                   <p className="text-sm text-red-300 mb-2">Escolha uma opção abaixo.</p>
                 )}
+                {/* 6 primeiro (as que a IA viu combinar com a história; sem
+                    IA, as 6 mais usadas) e "Ver todas" — nada some: as 15
+                    continuam a um toque. Emoção já escolhida fora das 6 abre
+                    a lista inteira, senão a escolha ficaria escondida. */}
                 <div className="grid grid-cols-2 md:grid-cols-3 gap-2 overflow-hidden">
-                  {[
-                    "💖 Emocionante",  "❤️ Romântica",
-                    "☀️ Alegre",       "🎉 Divertida",
-                    "😭 Profunda",     "🙏 Inspiradora",
-                    "⚡ Energético",   "😤 Agressivo",
-                    "😰 Tenso",        "😌 Calmo",
-                    "🌿 Relaxante",    "📼 Nostálgico",
-                    "🕯️ Íntimo",      "🌧️ Melancólico",
-                    "😢 Triste",
-                  ].map((item) => (
+                  {emocoesNaTela.map((item) => (
                     <button
                       key={item}
                       onClick={() => setEmotion(item)}
@@ -2335,6 +2483,12 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                     </button>
                   ))}
                 </div>
+                {emocoesNaTela.length < EMOCOES.length && (
+                  <button type="button" onClick={() => setTodasEmocoes(true)}
+                          className="mt-2 text-sm font-medium text-pink-300 underline underline-offset-2">
+                    Ver todas as {EMOCOES.length} emoções
+                  </button>
+                )}
               </div>
             </div>
           )}

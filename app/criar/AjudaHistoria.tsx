@@ -57,7 +57,8 @@ export default function AjudaHistoria(props: {
 
   const temaObj = temas.find((t) => t.label === tema)
   const subObj = temaObj?.wizard_subcategories.find((s) => s.label === sub)
-  const perguntas = subObj?.wizard_questions.map((q) => q.label) ?? []
+  const perguntasObj = subObj?.wizard_questions ?? []
+  const perguntas = perguntasObj.map((q) => q.label)
   // O nome só é perguntado aqui se ainda não veio da tela de trás.
   const pedeNome = !props.soTema && props.honoreeName.trim().length < 2
 
@@ -96,14 +97,25 @@ export default function AjudaHistoria(props: {
     else props.onConcluir({ context: tema, subcategory: label, answers: {}, honoreeName: props.honoreeName })
   }
 
-  function avancarPergunta(i: number) {
+  function avancarPergunta(i: number, valorDireto?: string) {
     const q = perguntas[i]
-    if ((respostas[q] ?? "").trim().length < 3) { setErro("Responda com algumas palavras para continuar."); return }
+    const obj = perguntasObj[i]
+    // Escolha e campo curto (nome do bebê: "Lu") aceitam 1 caractere; texto
+    // longo pede algumas palavras, como sempre pediu.
+    const minimo = obj?.type === "select" || obj?.type === "text" ? 1 : 3
+    const valor = valorDireto ?? respostas[q] ?? ""
+    if (valor.trim().length < minimo) {
+      setErro(obj?.type === "select" ? "Escolha uma das opções." : "Responda com algumas palavras para continuar.")
+      return
+    }
     setErro("")
     setInterim("")
+    // Escolha responde e avança no mesmo toque: o estado ainda não tem a
+    // resposta nova, então ela vai junto à mão.
+    const atual = valorDireto !== undefined ? { ...respostas, [q]: valorDireto } : respostas
     if (i < perguntas.length - 1) setEtapa({ tipo: "pergunta", i: i + 1 })
     else if (pedeNome) setEtapa({ tipo: "nome" })
-    else concluir(respostas, props.honoreeName)
+    else concluir(atual, props.honoreeName)
   }
 
   function voltar() {
@@ -188,32 +200,68 @@ export default function AjudaHistoria(props: {
           <>
             <p className="text-sm text-pink-400 font-medium mb-2">Pergunta {etapa.i + 1} de {perguntas.length}</p>
             <label htmlFor="ajuda-resposta" className="block text-lg font-bold leading-snug mb-3">{perguntas[etapa.i]}</label>
+            {(() => {
+              const obj = perguntasObj[etapa.i]
+              const q = perguntas[etapa.i]
+              const opcoes = (obj?.opcoes ?? []).filter(Boolean)
+              const setResp = (v: string) => setRespostas((r) => ({ ...r, [q]: v }))
+              // Escolha (ex.: menino/menina): um toque responde e avança.
+              if (obj?.type === "select" && opcoes.length) {
+                return (
+                  <div className="flex flex-col gap-2">
+                    {opcoes.map((op) => (
+                      <button key={op} type="button"
+                              onClick={() => { setResp(op); avancarPergunta(etapa.i, op) }}
+                              className={`rounded-xl px-4 py-3.5 border text-left text-base font-medium transition-colors ${respostas[q] === op ? "border-pink-500 bg-pink-500/10" : "border-white/15 bg-black/30"}`}>
+                        {op}
+                      </button>
+                    ))}
+                  </div>
+                )
+              }
+              return (
+                <>
             <div className="relative">
-              <textarea
-                id="ajuda-resposta"
-                key={perguntas[etapa.i]}
-                rows={4}
-                autoFocus
-                value={respostas[perguntas[etapa.i]] ?? ""}
-                onChange={(e) => { const v = e.target.value; setRespostas((r) => ({ ...r, [perguntas[etapa.i]]: v })) }}
-                placeholder="Escreva do seu jeito. Pode ser simples."
-                className="w-full bg-black/40 border border-white/10 rounded-2xl px-4 py-3 pb-14 text-base leading-relaxed outline-none focus:border-pink-500 resize-none transition-colors placeholder:text-white/35"
-              />
-              <div className="absolute bottom-3 right-3">
-                <MicButton
-                  onResult={(t) => setRespostas((r) => {
-                    const q = perguntas[etapa.i]
-                    return { ...r, [q]: r[q] ? r[q].trimEnd() + " " + t : t }
-                  })}
-                  onInterim={setInterim}
-                />
-              </div>
-            </div>
-            {interim && <p className="text-sm text-pink-300/70 px-1 italic animate-pulse">🎤 {interim}…</p>}
+                  <textarea
+                    id="ajuda-resposta"
+                    key={perguntas[etapa.i]}
+                    rows={obj?.type === "text" ? 2 : 4}
+                    autoFocus
+                    value={respostas[perguntas[etapa.i]] ?? ""}
+                    onChange={(e) => { const v = e.target.value; setRespostas((r) => ({ ...r, [perguntas[etapa.i]]: v })) }}
+                    placeholder="Escreva do seu jeito. Pode ser simples."
+                    className="w-full bg-black/40 border border-white/10 rounded-2xl px-4 py-3 pb-14 text-base leading-relaxed outline-none focus:border-pink-500 resize-none transition-colors placeholder:text-white/35"
+                  />
+                  <div className="absolute bottom-3 right-3">
+                    <MicButton
+                      onResult={(t) => setRespostas((r) => {
+                        const q = perguntas[etapa.i]
+                        return { ...r, [q]: r[q] ? r[q].trimEnd() + " " + t : t }
+                      })}
+                      onInterim={setInterim}
+                    />
+                  </div>
+                </div>
+                {interim && <p className="text-sm text-pink-300/70 px-1 italic animate-pulse">🎤 {interim}…</p>}
+                  {opcoes.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {opcoes.map((op) => (
+                        <button key={op} type="button" onClick={() => setResp(op)}
+                                className="rounded-full px-3 py-1.5 text-[13px] border border-white/15 bg-black/30 text-white/80">
+                          {op}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )
+            })()}
             {erro && <p role="alert" className="text-sm text-pink-300 mt-2">{erro}</p>}
+            {!(perguntasObj[etapa.i]?.type === "select" && (perguntasObj[etapa.i]?.opcoes ?? []).length) && (
             <button type="button" onClick={() => avancarPergunta(etapa.i)} className={`${botao} mt-3`} style={botaoEstilo}>
               {etapa.i < perguntas.length - 1 || pedeNome ? "Continuar →" : "Pronto, escolher o estilo →"}
             </button>
+            )}
           </>
         )}
 
