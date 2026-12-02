@@ -25,7 +25,7 @@ type OrderData = {
   /** Compra de "Adicionar fotos" (migração 081): id da música que ela melhora. */
   upgrade_de_pedido?: string | null
   /** Só na compra de fotos: token da MÚSICA (link de enviar) e quantas foram liberadas. */
-  fotos?: { token: string | null; liberadas: number } | null
+  fotos?: { token: string | null; liberadas: number; qrcode?: boolean; revisao?: boolean } | null
 }
 
 function SucessoContent() {
@@ -319,6 +319,11 @@ function SucessoFotos({ order, isPaid, isPending }: { order: OrderData; isPaid: 
   // `liberadas` ainda é 0 — o e-mail com o link sai assim que liberar.
   const pronto = isPaid && !!order.fotos?.token && (order.fotos?.liberadas ?? 0) > 0
   const valor = order.payments?.amount
+  // Opção premium (082): o que mais veio junto além das fotos.
+  const extras = [
+    order.fotos?.qrcode ? "o cartão com QR Code" : null,
+    order.fotos?.revisao ? "o pedido para refazer a música" : null,
+  ].filter(Boolean).join(" e ")
   return (
     <div className="text-center">
       <div className={`inline-flex items-center gap-2 px-4 py-2 rounded-full text-sm font-medium mb-5 ${
@@ -331,7 +336,7 @@ function SucessoFotos({ order, isPaid, isPending }: { order: OrderData; isPaid: 
       </h1>
       <p className="text-gray-300 leading-relaxed mt-3 mb-7">
         {pronto
-          ? `Agora a sua música aceita até ${order.fotos!.liberadas} fotos. Elas passam no player enquanto a música toca — no mesmo link e no mesmo QR Code.`
+          ? `Agora a sua música aceita até ${order.fotos!.liberadas} fotos. Elas passam no player enquanto a música toca, no mesmo link.${extras ? ` Também liberamos ${extras} — está tudo na sua área.` : ""}`
           : isPaid
           ? "Estamos liberando as fotos na sua música. Em instantes chega no seu e-mail o link para enviar."
           : "Assim que o pagamento confirmar, as fotos são liberadas e mandamos o link para enviar por e-mail."}
@@ -350,7 +355,7 @@ function SucessoFotos({ order, isPaid, isPending }: { order: OrderData; isPaid: 
       <div className="rounded-2xl p-4 mt-6 flex items-center justify-between border border-pink-500/20 text-left"
            style={{ background: "linear-gradient(135deg, rgba(240,25,107,0.12), rgba(168,85,247,0.10))" }}>
         <div>
-          <p className="text-xs text-pink-300 font-medium uppercase tracking-wider">Adicionar fotos</p>
+          <p className="text-xs text-pink-300 font-medium uppercase tracking-wider">{order.products?.name ?? "Adicionar fotos"}</p>
           <p className="text-[11px] text-gray-400 font-mono mt-0.5">Pedido #{order.id.slice(0, 8).toUpperCase()}</p>
         </div>
         {valor != null && (

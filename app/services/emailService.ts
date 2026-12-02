@@ -72,7 +72,7 @@ interface MusicDeliveryEmailData {
   orderId:   string
   loyaltyCoupon?: { code: string; label: string } | null
   /** Plano sem fotos: oferta de "Adicionar fotos" (link da página de compra + preço). */
-  adicionarFotos?: { url: string; preco: number; fotos: number } | null
+  adicionarFotos?: { url: string; preco: number; fotos: number; aPartirDe?: boolean } | null
 }
 
 export async function sendMusicDeliveryEmail(data: MusicDeliveryEmailData): Promise<{ ok: boolean; error?: string }> {
@@ -106,7 +106,7 @@ function buildDeliveryEmail(data: MusicDeliveryEmailData): string {
     ${data.adicionarFotos ? `
     <div style="margin:24px 0;padding:18px;border:1px solid rgba(236,72,153,0.35);border-radius:14px;background:rgba(236,72,153,0.06);text-align:center">
       <p style="margin:0 0 6px;color:#f9a8d4;font-size:14px;font-weight:bold">📸 Quer as fotos de vocês passando com a música?</p>
-      <p style="margin:0 0 12px;color:#cbd5e1;font-size:14px;line-height:1.6">O seu plano saiu sem fotos. Dá pra adicionar até ${data.adicionarFotos.fotos} no player, por R$ ${data.adicionarFotos.preco.toFixed(2).replace(".", ",")}.</p>
+      <p style="margin:0 0 12px;color:#cbd5e1;font-size:14px;line-height:1.6">O seu plano saiu sem fotos. Dá pra adicionar até ${data.adicionarFotos.fotos} no player, ${data.adicionarFotos.aPartirDe ? "a partir de" : "por"} R$ ${data.adicionarFotos.preco.toFixed(2).replace(".", ",")}.</p>
       <a href="${data.adicionarFotos.url}" style="display:inline-block;padding:10px 18px;border-radius:10px;background:#ec4899;color:#fff;font-size:14px;font-weight:bold;text-decoration:none">Ver como fica e adicionar</a>
     </div>` : ""}
     ${data.loyaltyCoupon ? `
@@ -136,6 +136,9 @@ interface FotosLiberadasEmailData {
   email:    string
   fotosUrl: string
   fotos:    number
+  /** Opção premium (082): a compra também liberou QR Code e/ou revisão. */
+  qrcode?:  boolean
+  revisao?: boolean
 }
 
 export async function sendFotosLiberadasEmail(data: FotosLiberadasEmailData): Promise<{ ok: boolean; error?: string }> {
@@ -150,7 +153,9 @@ export async function sendFotosLiberadasEmail(data: FotosLiberadasEmailData): Pr
         subtitle: "Agora é só escolher as suas",
         body:
           para(`Olá, ${strong(data.nome.split(" ")[0] || "")}! ❤️`) +
-          para(`Recebemos o pagamento. A sua música agora aceita ${strong(`até ${data.fotos} fotos`)}, que passam no player enquanto ela toca — no mesmo link e no mesmo QR Code de sempre.`),
+          para(`Recebemos o pagamento. A sua música agora aceita ${strong(`até ${data.fotos} fotos`)}, que passam no player enquanto ela toca — no mesmo link${data.qrcode ? "" : " e no mesmo QR Code"} de sempre.`) +
+          (data.qrcode ? para(`Também liberamos o ${strong("cartão com QR Code")}: na sua área, na aba da música, é só gerar e entregar.`) : "") +
+          (data.revisao ? para(`E, se a música não ficou do seu jeito, agora dá pra ${strong("pedir para refazer")} — uma vez, pela sua área.`) : ""),
         button: { text: "📸 Enviar minhas fotos", url: data.fotosUrl },
         afterButton: para("Não precisa de senha. Dá pra trocar e reordenar as fotos quando quiser."),
       }),

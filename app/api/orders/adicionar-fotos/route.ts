@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server"
 import { randomUUID } from "crypto"
 import { createServerClient } from "@/lib/supabase"
-import { elegivelParaFotos, produtoDeFotos, UPGRADE_FOTOS_ID } from "@/lib/fotosUpgrade"
+import { elegivelParaFotos, opcoesDeFotos } from "@/lib/fotosUpgrade"
 
 // Abre a compra de "Adicionar fotos" (migração 081) para uma música já paga.
 //
@@ -13,6 +13,11 @@ import { elegivelParaFotos, produtoDeFotos, UPGRADE_FOTOS_ID } from "@/lib/fotos
 // `upgrade_de_pedido`, e devolve o que o /checkout precisa. Reaproveitar o
 // pedido em aberto evita um pedido novo a cada clique e mantém o PIX já
 // gerado pagável (o checkout retoma o PIX do mesmo pedido).
+//
+// Duas opções (082): o corpo diz qual (`produto`). Trocar de opção reaproveita
+// o MESMO pedido em aberto — o checkout só retoma um PIX gerado para o mesmo
+// produto, e o pagamento grava o produto pago no pedido (é dele que
+// `aplicarUpgradeDoPedido` lê o que liberar).
 
 const MENSAGEM: Record<string, { texto: string; status: number }> = {
   nao_encontrado: { texto: "Link inválido.", status: 404 },
@@ -24,6 +29,7 @@ const MENSAGEM: Record<string, { texto: string; status: number }> = {
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}))
   const token = String((body as { token?: unknown }).token ?? "").trim()
+  const pedido = String((body as { produto?: unknown }).produto ?? "").trim()
 
   const supabase = createServerClient()
   const el = await elegivelParaFotos(supabase, { photoToken: token })
@@ -32,9 +38,14 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: m.texto, motivo: el.motivo }, { status: m.status })
   }
 
-  const produto = await produtoDeFotos(supabase)
-  if (!produto) {
+  const opcoes = await opcoesDeFotos(supabase)
+  if (!opcoes.length) {
     return NextResponse.json({ error: "Compra indisponível no momento." }, { status: 503 })
+  }
+  // Sem `produto` (link antigo, tela em cache): a opção mais barata.
+  const produto = pedido ? opcoes.find((o) => o.id === pedido) : opcoes[0]
+  if (!produto) {
+    return NextResponse.json({ error: "Opção indisponível." }, { status: 400 })
   }
 
   const { data: aberto } = await supabase
@@ -47,7 +58,11 @@ export async function POST(req: Request) {
     .maybeSingle()
 
   let orderId = aberto?.id as string | undefined
-  if (!orderId) {
+  if (orderId) {
+    await supabase.from("orders")
+      .update({ productId: produto.id, updatedAt: new Date().toISOString() })
+      .eq("id", orderId).eq("paymentStatus", "UNPAID")
+  } else {
     orderId = randomUUID()
     const agora = new Date().toISOString()
     // `email`, `whatsapp` e `emotion` são NOT NULL e vão como string vazia
@@ -68,7 +83,7 @@ export async function POST(req: Request) {
       voiceType: "",
       status: "PENDING",
       paymentStatus: "UNPAID",
-      productId: UPGRADE_FOTOS_ID,
+      productId: produto.id,
       userId: el.order.userId,
       honoree_consent: false,
       is_revision: false,
@@ -85,8 +100,8 @@ export async function POST(req: Request) {
 
   return NextResponse.json({
     orderId,
-    productId: UPGRADE_FOTOS_ID,
-    productName: "Adicionar fotos",
+    productId: produto.id,
+    productName: produto.nome,
     price: produto.preco,
     fotos: produto.fotos,
   })

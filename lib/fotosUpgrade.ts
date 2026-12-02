@@ -7,16 +7,38 @@ type DB = ReturnType<typeof createServerClient>
 // ── "Adicionar fotos" depois da compra (fase 3 do funil em 4 telas) ──
 //
 // Quem comprou um plano sem fotos (Essencial) compra as fotos à parte, pelo
-// VALOR CHEIO do produto `upgrade-fotos` — decisão do Audrei: cobrar a
-// diferença ensinaria a comprar o barato e subir depois.
+// VALOR CHEIO — decisão do Audrei: cobrar a diferença ensinaria a comprar o
+// barato e subir depois. Duas opções (082): `upgrade-fotos` (espelha a
+// Retrospectiva) e `upgrade-fotos-premium` (espelha a Retrospectiva Premium:
+// mais fotos + QR Code + revisão). As duas aceitam cupom.
 //
 // A compra é um PEDIDO próprio, ligado à música por `upgrade_de_pedido`
-// (migração 081). Ao pagar, a música ganha `fotos_extra` e o limite de fotos
-// passa a ser o maior entre o do plano e esse valor. O produto da música não
+// (migração 081). Ao pagar, a música ganha `fotos_extra` (e, no premium,
+// `qrcode_extra`/`revisao_extra`); o recurso efetivo é o do plano somado ao
+// comprado (lib/planFeatures.ts). O produto da música não
 // muda: o webhook reconcilia `orders.productId` com o pagamento original e
 // desfaria a troca.
 
 export const UPGRADE_FOTOS_ID = "upgrade-fotos"
+/** Opção premium (migração 082): mais fotos + QR Code + revisão. */
+export const UPGRADE_FOTOS_PREMIUM_ID = "upgrade-fotos-premium"
+/** Todos os produtos de "Adicionar fotos". A ordem não importa: a tela ordena por preço. */
+export const UPGRADE_IDS = [UPGRADE_FOTOS_ID, UPGRADE_FOTOS_PREMIUM_ID] as const
+
+export function ehProdutoDeFotos(productId: string | null | undefined): boolean {
+  return !!productId && (UPGRADE_IDS as readonly string[]).includes(productId)
+}
+
+/** Uma opção de compra, lida do banco — preço e recursos nunca fixos no código. */
+export type OpcaoDeFotos = {
+  id: string
+  nome: string
+  preco: number
+  fotos: number
+  qrcode: boolean
+  revisao: boolean
+  premium: boolean
+}
 
 /** Quantas fotos a compra libera quando o produto não diz (defesa). */
 const FOTOS_PADRAO = 15
@@ -41,7 +63,7 @@ export function linkAdicionarFotos(photoToken: string): string {
 export async function aplicarUpgradeDoPedido(supabase: DB, orderId: string): Promise<boolean> {
   const { data: compra } = await supabase
     .from("orders")
-    .select("id, paymentStatus, upgrade_de_pedido, products(photo_limit)")
+    .select("id, paymentStatus, upgrade_de_pedido, products(photo_limit, feat_qrcode, feat_revision)")
     .eq("id", orderId)
     .maybeSingle()
 
@@ -51,12 +73,23 @@ export async function aplicarUpgradeDoPedido(supabase: DB, orderId: string): Pro
   // Daqui pra baixo é upgrade, e todo caminho devolve true.
   if (compra.paymentStatus !== "PAID") return true
 
-  const produto = Array.isArray(compra.products) ? compra.products[0] : compra.products
-  const fotos = Number((produto as { photo_limit?: number | null } | null)?.photo_limit ?? FOTOS_PADRAO) || FOTOS_PADRAO
+  const produto = (Array.isArray(compra.products) ? compra.products[0] : compra.products) as
+    { photo_limit?: number | null; feat_qrcode?: boolean | null; feat_revision?: boolean | null } | null
+  const fotos = Number(produto?.photo_limit ?? FOTOS_PADRAO) || FOTOS_PADRAO
+  // Cópia do que foi vendido (082): mexer no produto depois não muda quem já
+  // comprou. `=== true` porque, no produto de fotos, coluna nula é "não vem".
+  const qrcode = produto?.feat_qrcode === true
+  const revisao = produto?.feat_revision === true
 
   const { data: ganhou, error } = await supabase
     .from("orders")
-    .update({ fotos_extra: fotos, updatedAt: new Date().toISOString() })
+    .update({
+      fotos_extra: fotos,
+      // Só liga, nunca desliga: o plano da música pode já ter o recurso.
+      ...(qrcode ? { qrcode_extra: true } : {}),
+      ...(revisao ? { revisao_extra: true } : {}),
+      updatedAt: new Date().toISOString(),
+    })
     .eq("id", alvoId)
     .lt("fotos_extra", fotos)
     .select("id, nome, email, photo_token")
@@ -68,13 +101,15 @@ export async function aplicarUpgradeDoPedido(supabase: DB, orderId: string): Pro
   if (!ganhou?.length) return true // já liberado por outro caminho
 
   const alvo = ganhou[0] as { id: string; nome: string | null; email: string | null; photo_token: string | null }
-  await logOrderEvent(supabase, alvo.id, "fotos_adicionadas", `Compra ${orderId}: até ${fotos} fotos`, "system")
+  const extras = [qrcode ? "QR Code" : null, revisao ? "revisão" : null].filter(Boolean).join(" + ")
+  await logOrderEvent(supabase, alvo.id, "fotos_adicionadas",
+    `Compra ${orderId}: até ${fotos} fotos${extras ? ` + ${extras}` : ""}`, "system")
 
   if (alvo.email) {
     const fotosUrl = alvo.photo_token
       ? `${baseUrl()}/pedido/${alvo.photo_token}/fotos`
       : `${baseUrl()}/minha-musica?orderId=${alvo.id}`
-    const r = await sendFotosLiberadasEmail({ nome: alvo.nome ?? "", email: alvo.email, fotosUrl, fotos })
+    const r = await sendFotosLiberadasEmail({ nome: alvo.nome ?? "", email: alvo.email, fotosUrl, fotos, qrcode, revisao })
     if (!r.ok) console.error("[fotosUpgrade] e-mail de fotos liberadas falhou:", r.error)
   }
   return true
@@ -92,8 +127,8 @@ export async function recusaDeUpgrade(supabase: DB, orderId: string, productId: 
     .from("orders").select("upgrade_de_pedido").eq("id", orderId).maybeSingle()
   if (!order) return null // pedido inexistente: quem chama já recusa
   const ehUpgrade = !!(order as { upgrade_de_pedido?: string | null }).upgrade_de_pedido
-  if (ehUpgrade && productId !== UPGRADE_FOTOS_ID) return "Esta compra é só das fotos da sua música."
-  if (!ehUpgrade && productId === UPGRADE_FOTOS_ID) return "As fotos avulsas são compradas a partir de uma música já paga."
+  if (ehUpgrade && !ehProdutoDeFotos(productId)) return "Esta compra é só das fotos da sua música."
+  if (!ehUpgrade && ehProdutoDeFotos(productId)) return "As fotos avulsas são compradas a partir de uma música já paga."
   return null
 }
 
@@ -132,12 +167,28 @@ export async function elegivelParaFotos(
   return { ok: true, order: { id: o.id, nome: o.nome ?? "", email: o.email ?? "", whatsapp: o.whatsapp ?? null, userId: o.userId ?? null, photoToken: o.photo_token ?? null } }
 }
 
-/** Produto da compra (preço e quantas fotos), lido do banco — nunca fixo no código. */
-export async function produtoDeFotos(supabase: DB): Promise<{ preco: number; fotos: number } | null> {
+/**
+ * As opções à venda (simples e premium), da mais barata para a mais cara.
+ * Lidas do banco — o admin muda preço e recursos em Produtos. Uma opção
+ * apagada some da tela sem quebrar a outra.
+ */
+export async function opcoesDeFotos(supabase: DB): Promise<OpcaoDeFotos[]> {
   const { data } = await supabase
-    .from("products").select("price, photo_limit").eq("id", UPGRADE_FOTOS_ID).maybeSingle()
-  if (!data) return null
-  return { preco: Number(data.price), fotos: Number(data.photo_limit ?? FOTOS_PADRAO) || FOTOS_PADRAO }
+    .from("products")
+    .select("id, name, price, photo_limit, feat_qrcode, feat_revision")
+    .in("id", UPGRADE_IDS as unknown as string[])
+  return (data ?? [])
+    .map((p) => ({
+      id: p.id as string,
+      nome: p.name as string,
+      preco: Number(p.price),
+      fotos: Number(p.photo_limit ?? FOTOS_PADRAO) || FOTOS_PADRAO,
+      qrcode: p.feat_qrcode === true,
+      revisao: p.feat_revision === true,
+      premium: p.id === UPGRADE_FOTOS_PREMIUM_ID,
+    }))
+    .filter((o) => Number.isFinite(o.preco) && o.preco > 0)
+    .sort((a, b) => a.preco - b.preco)
 }
 
 /**
@@ -147,13 +198,19 @@ export async function produtoDeFotos(supabase: DB): Promise<{ preco: number; fot
 export async function ofertaDeFotos(
   supabase: DB,
   orderId: string,
-): Promise<{ url: string; preco: number; fotos: number } | null> {
+): Promise<{ url: string; preco: number; fotos: number; aPartirDe: boolean } | null> {
   try {
     const el = await elegivelParaFotos(supabase, { orderId })
     if (!el.ok || !el.order.photoToken) return null
-    const produto = await produtoDeFotos(supabase)
-    if (!produto) return null
-    return { url: linkAdicionarFotos(el.order.photoToken), ...produto }
+    const opcoes = await opcoesDeFotos(supabase)
+    if (!opcoes.length) return null
+    // A frase do e-mail fala da mais barata ("a partir de") e do máximo de fotos.
+    return {
+      url: linkAdicionarFotos(el.order.photoToken),
+      preco: opcoes[0].preco,
+      fotos: Math.max(...opcoes.map((o) => o.fotos)),
+      aPartirDe: opcoes.length > 1,
+    }
   } catch {
     return null // oferta é enfeite do e-mail: nunca derruba a entrega
   }

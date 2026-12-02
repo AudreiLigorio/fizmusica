@@ -30,12 +30,18 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
   // Compra de "Adicionar fotos" (migração 081): o /sucesso leva direto a
   // enviar as fotos, e o link é o da MÚSICA. Quem tem o id desta compra já
   // tinha o token da música — foi com ele que a compra foi aberta.
-  let fotos: { token: string | null; liberadas: number } | null = null
+  let fotos: { token: string | null; liberadas: number; qrcode: boolean; revisao: boolean } | null = null
   const alvoId = (rest as { upgrade_de_pedido?: string | null }).upgrade_de_pedido
   if (alvoId) {
     const { data: alvo } = await supabase
-      .from("orders").select("photo_token, fotos_extra").eq("id", alvoId).maybeSingle()
-    fotos = { token: alvo?.photo_token ?? null, liberadas: Number(alvo?.fotos_extra ?? 0) }
+      .from("orders").select("photo_token, fotos_extra, qrcode_extra, revisao_extra").eq("id", alvoId).maybeSingle()
+    fotos = {
+      token: alvo?.photo_token ?? null,
+      liberadas: Number(alvo?.fotos_extra ?? 0),
+      // Opção premium (082): o /sucesso conta o que mais veio junto.
+      qrcode: alvo?.qrcode_extra === true,
+      revisao: alvo?.revisao_extra === true,
+    }
   }
 
   return NextResponse.json({ order: { ...rest, payments: paymentRow, ...(fotos ? { fotos } : {}) } })

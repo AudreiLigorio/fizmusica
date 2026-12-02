@@ -37,11 +37,16 @@ O plano contratado fica gravado no pedido: alterações posteriores na oferta **
 
 ### 2.2. Adicionar fotos depois da compra
 
-Quem contratou um plano **sem fotos** pode, depois, comprar à parte a possibilidade de adicionar fotos ao player daquela música ("Adicionar fotos"). Regras:
+Quem contratou um plano **sem fotos** pode, depois, comprar à parte a possibilidade de adicionar fotos ao player daquela música ("Adicionar fotos"), em duas opções:
 
-- É uma **compra separada**, com pagamento próprio, pelo **valor cheio** informado na tela de compra — não é cobrada a diferença entre planos, e não se aplicam cupons de desconto.
-- O valor e a quantidade máxima de fotos são informados **antes** do pagamento. Desde a escolha do plano, quem escolhe um plano sem fotos é avisado de que as fotos, se compradas depois, saem por esse valor.
-- Vale **somente para a música indicada**, no mesmo link e no mesmo QR Code dela. Não altera os demais recursos do plano contratado (letra sincronizada, QR Code, download e revisão continuam os do plano original).
+- **Fotos**: libera as fotos no player da música.
+- **Fotos Premium**: libera mais fotos e também o **cartão com QR Code** e **uma revisão** da música (pedido para refazer), quando o plano original não os incluía.
+
+Regras:
+
+- É uma **compra separada**, com pagamento próprio, pelo **valor cheio** da opção escolhida, informado na tela de compra — não é cobrada a diferença entre planos. **Cupons de desconto podem ser aplicados**, conforme as condições de cada cupom.
+- O valor, a quantidade máxima de fotos e o que cada opção inclui são informados **antes** do pagamento. Desde a escolha do plano, quem escolhe um plano sem fotos é avisado do valor a partir do qual as fotos podem ser compradas depois.
+- Vale **somente para a música indicada**, no mesmo link dela. Fora o que a opção escolhida inclui, os demais recursos continuam os do plano original. A revisão incluída na opção Premium segue a política de revisões destes Termos (uma solicitação, nos mesmos limites da revisão dos planos que a incluem).
 - As fotos seguem as regras de Conteúdo Enviado (autorização das pessoas retratadas, exibição apenas no player da música) e ficam disponíveis enquanto o link público da música estiver ativo.
 - Cancelamento e reembolso: ver a Política de Reembolso e Cancelamento.
 

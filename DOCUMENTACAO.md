@@ -266,29 +266,39 @@ Fonte da verdade é o **`orderId`** (não só `localStorage`, que some em navega
 
 ### 6.7 "Adicionar fotos" depois da compra — fase 3 do funil (2026-12-02)
 
-**Decisão do Audrei:** quem comprou plano **sem fotos** (Essencial) compra as fotos à parte pelo **valor cheio** (R$ 69,90, o mesmo da Retrospectiva), **não pela diferença**. Cobrar a diferença ensinaria a comprar o Essencial e "subir" depois, canibalizando o plano com fotos. Sem cupom (`aceita_cupom=false`). O desconto de fidelidade **vale** (o checkout já mostra e o `payments/create` já cobra igual; tirar de um lado só faria o valor mostrado ser diferente do cobrado).
+**Decisão do Audrei:** quem comprou plano **sem fotos** (Essencial) compra as fotos à parte pelo **valor cheio**, **não pela diferença**. Cobrar a diferença ensinaria a comprar o Essencial e "subir" depois, canibalizando o plano com fotos.
+
+**Duas opções + cupom (migração 082, pedido do Audrei no mesmo dia):**
+- `upgrade-fotos` — **Fotos**, R$ 69,90, 15 fotos (espelha a Retrospectiva).
+- `upgrade-fotos-premium` — **Fotos Premium**, R$ 99,90, 25 fotos + **QR Code** + **revisão** (espelha a Retrospectiva Premium). Inativo também.
+- As duas com `aceita_cupom=true` (o checkout mostra o campo; a chave fica em Admin → Produtos). Cupom de 100% passa pelo `payments/free` → `ensurePaymentPrep` → libera igual. Atenção: cupons de 100% ativos (FIZMUSIC30M, sem validade) também liberam as fotos.
+- QR Code e revisão chegam na música por `orders.qrcode_extra` / `orders.revisao_extra`, gravados no pagamento a partir do produto comprado (cópia do vendido). Recurso efetivo = do plano **OU** extra (`featuresFromProduct(produto, extras)`, `EXTRAS_COLUMNS`). Colunas e não FK pra `products` porque uma segunda FK orders→products deixaria ambíguo todo embed `products(...)`.
+- Ids em `UPGRADE_IDS` / `ehProdutoDeFotos()`. O checkout e o `/criar` repetem os dois ids literais (importar `lib/fotosUpgrade` traria o módulo de e-mail pro cliente).
+- `/adicionar-fotos/{token}` mostra as duas, cada uma com o próprio botão; só lista como vantagem o que a música ainda não tem. `POST /api/orders/adicionar-fotos` recebe `produto`; trocar de opção reaproveita o mesmo pedido em aberto (troca o `productId`).
+
+O desconto de fidelidade **vale** (o checkout já mostra e o `payments/create` já cobra igual; tirar de um lado só faria o valor mostrado ser diferente do cobrado).
 
 **Modelo (migração 081):**
-- Produto `upgrade-fotos` ("Adicionar fotos", 69,90, `photo_limit` 15, **inativo**: não aparece em vitrine nenhuma; preço e quantidade se mudam no admin de produtos), `loyalty_discos` 0, sem crédito.
+- Produtos `upgrade-fotos` e `upgrade-fotos-premium` (**inativos**: não aparecem em vitrine nenhuma — não marcar "Ativo", senão viram plano no /produtos e no /criar e quem escolhe não consegue pagar; preço e recursos se mudam no admin de produtos), `loyalty_discos` 0, sem crédito.
 - A compra é um **pedido à parte**, ligado à música por `orders.upgrade_de_pedido` (mesmo desenho do pacote no funil, migr. 077). Assim ela passa por checkout, PIX, alerta de duplo pagamento e conciliação que já existem, com o próprio registro em `payments` (que é 1:1 com o pedido).
 - Ao confirmar o pagamento, a **música** ganha `orders.fotos_extra`. Limite efetivo de fotos = **maior** entre `products.photo_limit` e `fotos_extra` — em `getPhotoLimit`, `getPlanFeatures` e `featuresFromProduct(produto, fotosExtra)`. Novo leitor de recursos do plano **tem** que passar o `fotos_extra`, senão quem pagou não vê as fotos. O `productId` da música **não muda** (o webhook reconcilia com o pagamento original e desfaria a troca).
 
 **Onde a liberação acontece (`lib/fotosUpgrade.ts`):**
 - `aplicarUpgradeDoPedido` roda no **topo do `ensurePaymentPrep`** (antes do pacote): compra de fotos não tem letra, não gera disco nem `photo_token`. Idempotente pelo `update … where fotos_extra < N`: só um caminho ganha, registra `fotos_adicionadas` no histórico da música e manda o e-mail "Fotos liberadas" com o link `/pedido/{token da música}/fotos`.
 - Cartão aprovado na hora (`payments/create`, o único caminho que não passa pelo prep) chama `aplicarUpgradeDoPedido` direto e **não** concede disco.
-- Travas (`recusaDeUpgrade`) em `payments/create`, `payments/free` e `pagarPedidoComCredito`: compra de fotos só se paga com `upgrade-fotos`, e `upgrade-fotos` só paga compra de fotos (o `productId` vem do navegador).
+- Travas (`recusaDeUpgrade`) em `payments/create`, `payments/free` e `pagarPedidoComCredito`: compra de fotos só se paga com um produto de fotos, e produto de fotos só paga compra de fotos (o `productId` vem do navegador).
 
 **Portas de venda** — todas levam a `/adicionar-fotos/{photo_token da música}` (sem login; prévia "Ver como fica" com fotos, preço, botão que chama `POST /api/orders/adicionar-fotos` e vai ao /checkout):
 - **E-mail de entrega** (`sendMusicDeliveryEmail` → `adicionarFotos`, preenchido por `ofertaDeFotos` nos dois caminhos de entrega: `entregar` do admin e `notifyMusicReady`).
 - **Aba Player da área do cliente** (`VersoesEntregues`, plano sem fotos e link ativo), logo abaixo do "Ouvir no player".
 - **Página de enviar fotos** (`/pedido/{token}/fotos`): com limite 0 mostra a oferta em vez da grade que só dava erro.
-- **Aviso antes da compra** (`PlanosNaLetra`): debaixo do plano sem fotos, "Quer fotos depois? Dá pra adicionar à parte, por R$ 69,90 — o mesmo valor da Retrospectiva, que já vem com elas."
+- **Aviso antes da compra** (`PlanosNaLetra`): debaixo do plano sem fotos, "Quer fotos depois? Dá pra adicionar à parte, a partir de R$ 69,90 — o mesmo valor da Retrospectiva, que já vem com elas." (o e-mail de entrega também diz "a partir de").
 
 **Elegível** (`elegivelParaFotos`): música paga, de plano sem fotos, com `fotos_extra` 0, que não é pacote nem outra compra de fotos. 47 músicas pagas eram elegíveis no dia da migração.
 
-**A compra fica fora de:** lista de pedidos do cliente (`/api/orders`), repescagem (`cron/recovery`), fila de produção (já filtrava por `lyricsApproved`), funil (`track("pago")` não dispara). O `/sucesso` tem tela própria ("Fotos liberadas!" + "Enviar minhas fotos"); o checkout esconde cupom, crédito, a barra de etapas e o WhatsApp opcional.
+**A compra fica fora de:** lista de pedidos do cliente (`/api/orders`), repescagem (`cron/recovery`), fila de produção (já filtrava por `lyricsApproved`), funil (`track("pago")` não dispara). O `/sucesso` tem tela própria ("Fotos liberadas!" + "Enviar minhas fotos", e no premium conta que QR Code e revisão vieram junto); o checkout esconde crédito, a barra de etapas e o WhatsApp opcional (o cupom aparece desde a 082).
 
-**Reembolso das fotos** (Política, §4.1: integral em 7 dias, desfaz a liberação): **não há automação** — o webhook não trata estorno. Ao reembolsar, zerar à mão o `fotos_extra` da música (`update orders set fotos_extra = 0 where id = '<música>'`).
+**Reembolso das fotos** (Política, §4.1: integral em 7 dias, desfaz a liberação): **não há automação** — o webhook não trata estorno. Ao reembolsar, zerar à mão os extras da música (`update orders set fotos_extra = 0, qrcode_extra = false, revisao_extra = false where id = '<música>'`). Premium com revisão já pedida: segue a regra geral de sob medida (Política §4.1).
 
 Também nesta fase: o e-mail "pagamento confirmado" deixou de convidar o Essencial a "adicionar fotos" (prometia de graça o que agora custa R$ 69,90), e a página de fotos passou a não contar a capa da IA no limite (o servidor nunca contou; a tela escondia uma vaga).
 

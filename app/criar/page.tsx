@@ -56,9 +56,11 @@ async function carregarPlanos(): Promise<PlanoResumo[]> {
 // Essencial saber antes de pagar que as fotos depois saem pelo valor cheio.
 async function carregarPrecoFotosDepois(): Promise<number | null> {
   try {
+    // UPGRADE_IDS (lib/fotosUpgrade): a mais barata das duas opções (082).
     const { data } = await createServerClient()
-      .from("products").select("price").eq("id", "upgrade-fotos").maybeSingle() // UPGRADE_FOTOS_ID (lib/fotosUpgrade)
-    return data ? Number(data.price) : null
+      .from("products").select("price").in("id", ["upgrade-fotos", "upgrade-fotos-premium"])
+    const precos = (data ?? []).map((p) => Number(p.price)).filter((v) => Number.isFinite(v) && v > 0)
+    return precos.length ? Math.min(...precos) : null
   } catch {
     return null
   }

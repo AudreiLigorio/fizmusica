@@ -38,10 +38,11 @@ function CheckoutContent() {
   // ensurePaymentPrep, e acontece mesmo que ninguém volte.
   const orderIdSucesso = searchParams.get("voltarPara") || orderId
 
-  // Compra de "Adicionar fotos" (migração 081): não é uma música nova. Sem
-  // cupom (valor cheio, e o servidor recusaria o cupom — mostrar desconto que
-  // não é cobrado seria pior), sem crédito, sem a jornada de 4 passos.
-  const ehUpgrade = productId === "upgrade-fotos"
+  // Compra de "Adicionar fotos" (migrações 081/082): não é uma música nova.
+  // Sem crédito e sem a jornada de 4 passos. Cupom VALE (pedido do Audrei,
+  // 02/12) — quem decide é `products.aceita_cupom`, no servidor.
+  // Ids de lib/fotosUpgrade (UPGRADE_IDS): importar de lá traria o e-mail.
+  const ehUpgrade = productId === "upgrade-fotos" || productId === "upgrade-fotos-premium"
 
   const [status, setStatus] = useState<"loading" | "ready" | "processing" | "pix" | "success" | "error">("loading")
   const [errorMsg, setErrorMsg] = useState("")
@@ -551,7 +552,7 @@ function CheckoutContent() {
             )}
 
             {/* Cupom de desconto */}
-            <div className={`mt-4 ${ehUpgrade ? "hidden" : ""}`}>
+            <div className="mt-4">
               {coupon ? (
                 <div className="flex items-center justify-between gap-2 rounded-xl px-4 py-3 border border-green-500/25 bg-green-500/8">
                   <div>

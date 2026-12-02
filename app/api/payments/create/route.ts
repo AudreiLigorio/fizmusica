@@ -6,7 +6,7 @@ import { validateCoupon } from "@/lib/coupons"
 import { concederDiscosDoPedido, concederDiscoDeIndicacao, descontoDeFidelidade } from "@/lib/fidelidade"
 import { melhorDesconto } from "@/lib/descontoRegra"
 import { recusaDePacoteEmPedidoDeMusica } from "@/lib/credits"
-import { recusaDeUpgrade, aplicarUpgradeDoPedido, UPGRADE_FOTOS_ID } from "@/lib/fotosUpgrade"
+import { recusaDeUpgrade, aplicarUpgradeDoPedido, ehProdutoDeFotos } from "@/lib/fotosUpgrade"
 
 const client = new MercadoPago({
   accessToken: process.env.MP_ACCESS_TOKEN!,
@@ -252,7 +252,7 @@ export async function POST(req: Request) {
         // A compra de fotos NÃO rende disco (não é música nova) e libera as
         // fotos aqui mesmo: o webhook que chega depois vê o pedido já pago e
         // não chama o preparo, e quem fecha a aba nunca passaria pelo /confirm.
-        if (productId === UPGRADE_FOTOS_ID) {
+        if (ehProdutoDeFotos(productId)) {
           await aplicarUpgradeDoPedido(supabase, orderId)
         } else {
           await concederDiscosDoPedido(supabase, orderId)

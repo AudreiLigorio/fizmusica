@@ -1,6 +1,6 @@
 import type { Metadata } from "next"
 import { createServerClient } from "@/lib/supabase"
-import { elegivelParaFotos, produtoDeFotos } from "@/lib/fotosUpgrade"
+import { elegivelParaFotos, opcoesDeFotos } from "@/lib/fotosUpgrade"
 import { getPlanFeatures } from "@/lib/planFeatures"
 import Header from "@/app/components/Header"
 import Footer from "@/app/components/Footer"
@@ -20,20 +20,20 @@ export default async function AdicionarFotosPage({ params }: { params: Promise<{
 
   let conteudo: React.ReactNode
   if (el.ok) {
-    const [produto, features, { data: gm }] = await Promise.all([
-      produtoDeFotos(supabase),
+    const [opcoes, features, { data: gm }] = await Promise.all([
+      opcoesDeFotos(supabase),
       getPlanFeatures(supabase, el.order.id),
       supabase.from("generated_music").select("musicName").eq("orderId", el.order.id).maybeSingle(),
     ])
-    conteudo = produto ? (
+    conteudo = opcoes.length ? (
       <CompraFotos
         token={token}
         nome={el.order.nome.split(" ")[0] ?? ""}
         musica={(gm?.musicName as string | null)?.trim() || null}
-        preco={produto.preco}
-        fotos={produto.fotos}
+        opcoes={opcoes}
         sincronizada={features.letraSincronizada}
-        qrcode={features.qrcode}
+        jaTemQrcode={features.qrcode}
+        jaTemRevisao={features.revisao}
       />
     ) : (
       <Aviso titulo="Compra indisponível no momento" texto="Tente de novo mais tarde ou fale com a gente." />

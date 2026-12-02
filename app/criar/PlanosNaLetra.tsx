@@ -118,7 +118,7 @@ export default function PlanosNaLetra(props: {
                   )}
                   {(p.photo_limit ?? 0) === 0 && props.precoFotosDepois != null && (
                     <p className="text-[13px] text-white/55 mb-2">
-                      Quer fotos depois? Dá pra adicionar à parte, por R$ {fmt(props.precoFotosDepois)}
+                      Quer fotos depois? Dá pra adicionar à parte, a partir de R$ {fmt(props.precoFotosDepois)}
                       {comFotos && Math.abs(comFotos.price - props.precoFotosDepois) < 0.01
                         ? ` — o mesmo valor da ${comFotos.name}, que já vem com elas.`
                         : "."}

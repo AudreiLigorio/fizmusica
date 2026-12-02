@@ -33,7 +33,8 @@ Por se tratar de produto **confeccionado sob medida** segundo as especificaçõe
 A compra avulsa de fotos para uma música já paga (Termos de Uso, seção 2.2) é independente do pedido da música:
 
 - O Cliente pode solicitar o **cancelamento com reembolso integral** dessa compra em até **7 (sete) dias corridos** do pagamento.
-- O reembolso **desfaz a liberação**: as fotos enviadas deixam de aparecer no player e a música volta a exibir a capa, como no plano originalmente contratado.
+- O reembolso **desfaz a liberação**: as fotos enviadas deixam de aparecer no player e a música volta a exibir a capa, como no plano originalmente contratado. Na opção **Fotos Premium**, deixam de valer também o cartão com QR Code e a revisão ainda não solicitada.
+- Se a revisão incluída na opção Premium **já tiver sido solicitada**, a nova versão é produção sob medida já executada e segue a regra geral desta Política (seção 4), sem prejuízo dos direitos do consumidor em caso de vício ou defeito.
 - Cancelar a compra das fotos **não afeta** a música nem o plano dela; e o reembolso da música não implica, por si só, o reembolso das fotos — cada compra é tratada separadamente.
 
 ## 5. Retrabalho e Revisões
