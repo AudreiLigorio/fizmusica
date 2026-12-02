@@ -155,7 +155,10 @@ Fonte da verdade é o **`orderId`** (não só `localStorage`, que some em navega
 - Banner na home (`ResumeMusicBanner`) aparece se há sessão local.
 - E-mail de recuperação (cron, pedidos UNPAID 4h–7d) aponta pra `/criar?orderId=X` (cross-device).
 
-### 6.4 Teste A/B do wizard: "campo primeiro" (versão B) — no ar desde 2026-11-26
+### 6.4 Teste A/B do wizard: "campo primeiro" (versão B) — de 2026-11-26 a 2026-12-02 (encerrado)
+
+> **Encerrado em 02/12/2026.** A B virou o fluxo de todo mundo (§6.6). `AB_HISTORIA.ativo = false` e o wizard começa sempre na história (`modoHistoria` nasce ligado). Ligar `ativo` de novo **não** traz a A de volta: hoje ele só controla o sorteio e o cookie. O que segue abaixo é o registro do teste.
+
 
 **Por quê.** Em 24-25/11 o anúncio pamela-v4 trouxe ~230 visitas ao wizard e só 4 passaram da 1ª tela (mediana de saída: 3 s, quase ninguém rolava). Quem chegava direto (sem anúncio) ia bem até o fim (28 começaram → 11 pagaram em 45 dias). Ou seja: a jornada não é longa demais, o problema é a **primeira ação**. A B troca a escolha de tema por um campo aberto, como fazem concorrentes.
 
@@ -232,6 +235,16 @@ Fonte da verdade é o **`orderId`** (não só `localStorage`, que some em navega
 **Na versão B** os dados saíram do fim do wizard (estilo → letra → pagamento). Sessão retomada no passo 4 cai no 5. A versão A segue igual até a fase 2.
 
 **Medição.** `previa_letra:plano:<id>` ao escolher o plano na letra; `recepcao:historia_quero` (B) ou `previa_letra:quero_ouvir` (A) no clique do botão.
+
+**Fase 2a — fluxo único (2026-12-02).** O A/B acabou: anúncio **e** orgânico começam em "Para quem é a música?" + "Conte a história".
+- A 1ª tela não tem mais os atalhos de ocasião. O texto de exemplo diz que cabe pessoa, empresa, pet ou música própria. O contador só aparece depois de 3.500 caracteres (teto de 4.000). Abaixo dos botões: "Na próxima tela você escolhe o ritmo e já vê a sua letra completa, com rima."
+- **"Me ajude a contar a história"** (botão com contorno, abaixo do "Continuar") abre a janela `app/criar/AjudaHistoria.tsx`: tema → subtema → as perguntas do admin, uma por vez, com barra de progresso. Se faltar, também pergunta o nome de quem recebe. No fim grava tema, subtema e respostas **exatamente** como a antiga versão A (`modoHistoria=false`) e vai pro estilo. Voltar do estilo reabre a janela na última pergunta. Se a pessoa desistir do guiado e escrever a história, o tema do guiado é descartado.
+- **"Trocar" da ocasião** (`TemaEntendido`) abre a mesma janela: só tema e subtema para quem escreveu a história, ou o caminho completo para quem veio pelo guiado. Se a IA não achou a ocasião, a janela já abre sozinha, e escolhida a ocasião a pessoa segue direto pro estilo.
+- `?tema=` do banner da home virou **dica** pra IA (`dicaOcasiao`) e é onde a janela abre. `?tema=Composição Livre` segue indo direto pra letra pronta.
+- **A tela de dados (passo 4) saiu de todos os caminhos.** O estilo vai sempre pra letra, onde estão nome e e-mail. Sessão antiga parada no 4 volta pra letra. O "Corrigir meus dados" do resumo saiu, porque os campos estão na própria tela.
+- Rótulo do topo: "Etapa 1 de 4 · Sua história", "2 de 4 · Estilo", "3 de 4 · Sua letra". O pagamento é a 4ª.
+- Novos eventos: `recepcao:ajuda_concluida`. O evento `historia_guiado` agora marca a abertura da janela.
+- **Ainda não feito (fase 2b):** campos essenciais da ocasião na tela de estilo, emoções (6 da ocasião + "ver todas"), selo "combina" no ritmo e, no admin, essencial/sugestões/tipo escolha nas perguntas.
 
 ## 7. Rotas (resumo)
 

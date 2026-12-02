@@ -3,10 +3,14 @@
 import { useRef, useState, type ReactNode } from "react"
 import MicButton from "../components/MicButton"
 import { track } from "@/lib/track"
-import { DICAS_OCASIAO, HISTORIA_MAX } from "@/lib/wizardHistoria"
-import type { WizardOccasion } from "@/lib/wizard"
+import { HISTORIA_MAX } from "@/lib/wizardHistoria"
 
-// ── Telas da versão B do wizard ("campo primeiro") ──
+// ── Telas do wizard "campo primeiro" ──
+//
+// Nasceram como versão B do teste A/B de 11/2026. Desde 02/12/2026 (fase 2
+// do funil em 4 telas) são o fluxo de TODO mundo: anúncio e orgânico. O
+// caminho guiado por temas virou a janela "Me ajude a contar a história"
+// (AjudaHistoria.tsx).
 //
 // Só a APRESENTAÇÃO das duas telas novas. Estado, validação, sessão e envio
 // continuam no CriarClient (fonte única), que passa valores e callbacks.
@@ -64,8 +68,6 @@ export function PrimeiraTelaHistoria(props: {
   setHonoreeName: (v: string) => void
   historia: string
   setHistoria: (fn: (atual: string) => string) => void
-  dica: string
-  setDica: (v: string) => void
   enviando: boolean
   /** Teclado aberto: o botão vai pra barra fixa acima dele (CriarClient). */
   esconderBotao?: boolean
@@ -105,24 +107,6 @@ export function PrimeiraTelaHistoria(props: {
       </div>
 
       <div className="flex flex-col gap-1.5">
-        <p className="text-[13px] text-white/55">Ocasião (opcional)</p>
-        <div className="flex flex-wrap gap-1.5">
-          {DICAS_OCASIAO.map((d) => {
-            const ativa = props.dica === d
-            return (
-              <button key={d} type="button" aria-pressed={ativa}
-                      onClick={() => props.setDica(ativa ? "" : d)}
-                      className={`rounded-full px-3 py-1.5 text-[14px] border transition-colors ${
-                        ativa ? "border-pink-500 bg-pink-500/10 text-pink-400 font-semibold" : "border-white/15 bg-black/30 text-white/85"
-                      }`}>
-                {d}
-              </button>
-            )
-          })}
-        </div>
-      </div>
-
-      <div className="flex flex-col gap-1.5">
         <label htmlFor="campo-historia" className="text-base font-semibold">Conte a história</label>
         <div className="relative">
           <textarea
@@ -131,7 +115,7 @@ export function PrimeiraTelaHistoria(props: {
             value={props.historia}
             maxLength={HISTORIA_MAX}
             onChange={(e) => { marcarDigitou(); const v = e.target.value; props.setHistoria(() => v) }}
-            placeholder="Como se conheceram, um momento que marcou, o jeito dela… Escreva do seu jeito, sem se preocupar com rima."
+            placeholder="Pode ser pra alguém que você ama, pra sua empresa, pro seu pet ou uma música só sua. Escreva do seu jeito, sem se preocupar com rima."
             className="w-full bg-black/40 border border-white/10 rounded-2xl px-4 py-3 pb-14 text-base leading-relaxed outline-none focus:border-pink-500 resize-none transition-colors placeholder:text-white/35"
           />
           <div className="absolute bottom-3 right-3">
@@ -142,7 +126,11 @@ export function PrimeiraTelaHistoria(props: {
           </div>
         </div>
         {interim && <p className="text-sm text-pink-300/70 px-1 italic animate-pulse">🎤 {interim}…</p>}
-        <p className="text-[13px] text-white/55">Quanto mais detalhe, mais a letra fica com a cara de vocês.</p>
+        {/* Contador só perto do teto: antes disso ele só assusta quem
+            ainda está escrevendo. */}
+        {props.historia.length > 3500 && (
+          <p className="text-[13px] text-white/55 text-right">{props.historia.length} de {HISTORIA_MAX}</p>
+        )}
       </div>
 
       <button type="button" onClick={props.onContinuar} disabled={props.enviando}
@@ -153,70 +141,59 @@ export function PrimeiraTelaHistoria(props: {
           : "Continuar →"}
       </button>
 
-      <div className="flex flex-col items-center gap-2">
-        <button type="button" onClick={props.onGuiado} className="text-[14px] text-white/60 underline underline-offset-4 decoration-white/25">
-          Prefere que a gente pergunte? Responder perguntas
-        </button>
-        {props.onLetraPronta && (
-          <button type="button" onClick={props.onLetraPronta} className="text-[14px] text-white/60 underline underline-offset-4 decoration-white/25">
-            Já tem a letra pronta? Cole aqui
-          </button>
-        )}
-      </div>
+      {/* Quem não sabe por onde começar: o caminho guiado (tema → subtema →
+          perguntas) abre numa janela por cima. Botão de verdade, não link:
+          é a segunda porta principal da tela. */}
+      <button type="button" onClick={props.onGuiado}
+              className={`${props.esconderBotao ? "hidden" : ""} w-full py-3.5 rounded-2xl text-base font-semibold text-pink-400 border-2 border-pink-500/70 bg-transparent`}>
+        Me ajude a contar a história
+      </button>
 
-      <p className="text-center text-[13px] text-white/50">Refrão grátis antes de pagar · Seus dados só no final</p>
+      <p className="text-center text-[13px] text-white/55 leading-relaxed">
+        Na próxima tela você escolhe o ritmo e já vê a sua letra completa, com rima.
+      </p>
+
+      {props.onLetraPronta && (
+        <button type="button" onClick={props.onLetraPronta} className="self-center text-[14px] text-white/60 underline underline-offset-4 decoration-white/25">
+          Já tem a letra pronta? Cole aqui
+        </button>
+      )}
     </section>
   )
 }
 
 // ── Faixa "Entendemos: tema · subtema [Trocar]" ──
-// Mostra o que a IA escolheu e deixa trocar por uma lista (o catálogo real).
-// `obrigatorio`: a IA falhou e a pessoa PRECISA escolher — a lista já vem
-// aberta e sem nada marcado.
+// Mostra a ocasião (escolhida pela IA ou na janela guiada). "Trocar" abre a
+// mesma janela de temas (AjudaHistoria). Sem ocasião (a IA falhou), vira o
+// convite pra escolher.
 export function TemaEntendido(props: {
-  temas: WizardOccasion[]
   context: string
   subcategory: string
-  obrigatorio?: boolean
-  onTrocar: (context: string, subcategory: string) => void
+  /** Ocasião veio da história (IA) ou da janela guiada: muda só o texto. */
+  daIA?: boolean
+  onTrocar: () => void
 }) {
-  const [abrindo, setAbrindo] = useState(false)
-  const aberto = abrindo || props.obrigatorio || !props.context
-  const valor = props.context && props.subcategory ? `${props.context}|||${props.subcategory}` : ""
-
+  const tem = !!(props.context && props.subcategory)
   return (
     <div id="secao-tema" className="rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3 scroll-mt-6">
-      {!aberto ? (
+      {tem ? (
         <div className="flex items-center gap-3">
           <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0 text-fuchsia-400" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M12 3l1.8 4.7L18.5 9.5l-4.7 1.8L12 16l-1.8-4.7L5.5 9.5l4.7-1.8z" />
           </svg>
           <p className="text-sm text-white/70 leading-snug flex-1 min-w-0">
-            Entendemos: <span className="font-semibold text-white">{props.context}</span> · {props.subcategory}
+            {props.daIA === false ? "Ocasião: " : "Entendemos: "}<span className="font-semibold text-white">{props.context}</span> · {props.subcategory}
           </p>
-          <button type="button" onClick={() => setAbrindo(true)} className="text-sm font-semibold underline underline-offset-2 text-white/85">Trocar</button>
+          <button type="button" onClick={props.onTrocar} className="text-sm font-semibold underline underline-offset-2 text-white/85">Trocar</button>
         </div>
       ) : (
-        <label className="flex flex-col gap-2">
+        <div className="flex flex-col gap-2">
           <span className="text-sm font-semibold text-white/85">Qual é a ocasião da música?</span>
-          <select
-            value={valor}
-            onChange={(e) => {
-              const [c, s] = e.target.value.split("|||")
-              if (c && s) { props.onTrocar(c, s); setAbrindo(false) }
-            }}
-            className="w-full bg-black/40 border border-white/15 rounded-xl px-3 py-3 text-base outline-none focus:border-pink-500"
-          >
-            <option value="" disabled>Escolha a ocasião</option>
-            {props.temas.map((o) => (
-              <optgroup key={o.id} label={o.label}>
-                {o.wizard_subcategories.map((s) => (
-                  <option key={s.id} value={`${o.label}|||${s.label}`}>{s.label}</option>
-                ))}
-              </optgroup>
-            ))}
-          </select>
-        </label>
+          <button type="button" onClick={props.onTrocar}
+                  className="w-full rounded-xl px-3 py-3 text-base text-left border border-white/15 bg-black/40 text-white/80">
+            Escolher a ocasião ›
+          </button>
+        </div>
       )}
     </div>
   )
@@ -269,7 +246,7 @@ export function PerguntaExtraTela(props: {
       ) : (
         <div className="flex flex-col gap-1.5 mt-1">
           <h1 className="text-2xl font-bold tracking-tight">Qual é a ocasião?</h1>
-          <p className="text-[15px] text-white/60 leading-relaxed">Escolha na lista acima para a letra combinar com o momento.</p>
+          <p className="text-[15px] text-white/60 leading-relaxed">Toque em “Escolher a ocasião”, acima, para a letra combinar com o momento.</p>
         </div>
       )}
 

@@ -74,6 +74,7 @@ import {
 } from "@/lib/wizardHistoria"
 import { ComposicaoSuspense, RevelacaoLetra } from "./RevelacaoLetra"
 import PlanosNaLetra from "./PlanosNaLetra"
+import AjudaHistoria, { type ResultadoAjuda } from "./AjudaHistoria"
 import type { SecaoLetra } from "@/lib/composer/refrao"
 
 const SESSION_KEY = "fizmusica_session_id"
@@ -186,12 +187,11 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
   const [step, setStep] = useState(1)
   const [termsAccepted, setTermsAccepted] = useState(false)
   const TERMS_VERSION = "2026-06"
-  // ?tema= vem do banner de ocasiões da home: abre o wizard já na lista
-  // daquele tema. Label que não existe (ocasião renomeada) só não abre nada.
-  const [selectedContext, setSelectedContext] = useState(() => {
-    const t = searchParams.get("tema") ?? ""
-    return t === TEMA_AUTORAL ? "" : t // o autoral pula direto pro passo 2 (efeito abaixo)
-  })
+  // ?tema= vem do banner de ocasiões da home. Desde 02/12/2026 o wizard
+  // começa na história pra todo mundo: o tema vira DICA pra IA escolher a
+  // ocasião (`dicaOcasiao`) e é onde a janela "Me ajude" abre. O autoral
+  // continua pulando direto pro caminho da letra pronta (efeito abaixo).
+  const [selectedContext, setSelectedContext] = useState("")
   const [selectedSubcategory, setSelectedSubcategory] = useState("")
   const [answers, setAnswers] = useState<Record<string, string>>({})
   const [musicalStyle, setMusicalStyle] = useState("")
@@ -385,9 +385,18 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
   // extra (quando a IA pede) é a 2ª pergunta e a resposta vai em
   // answers[perguntaExtra]. Ordem dos passos na B: 1 → (2) → 3 → 5 → 4 →
   // /produtos (os dados vêm DEPOIS do refrão).
-  const [modoHistoria, setModoHistoria] = useState(variante === "B")
+  // Desde 02/12/2026 (fase 2 do funil em 4 telas) é o fluxo de TODO mundo,
+  // sem A/B. Só desliga no caminho guiado da janela "Me ajude a contar a
+  // história" (AjudaHistoria.tsx), na letra pronta e em sessão antiga da A.
+  const [modoHistoria, setModoHistoria] = useState(true)
   const [perguntaExtra, setPerguntaExtra] = useState("")
-  const [dicaOcasiao, setDicaOcasiao] = useState("")
+  const [dicaOcasiao, setDicaOcasiao] = useState(() => {
+    const t = searchParams.get("tema") ?? ""
+    return t === TEMA_AUTORAL ? "" : t.slice(0, 40)
+  })
+  // Janela por cima da tela: "completo" = tema → subtema → perguntas (o
+  // caminho guiado); "tema" = só trocar a ocasião (quem escreveu a história).
+  const [ajuda, setAjuda] = useState<null | "completo" | "tema">(null)
   const [classificando, setClassificando] = useState(false)
   // A IA não conseguiu escolher o tema: o passo 2 vira "escolha a ocasião".
   const [temaFalhou, setTemaFalhou] = useState(false)
@@ -739,10 +748,10 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     const perguntasSalvas = Object.keys(data.answers ?? {})
     const modo = data.modoHistoria ?? ehRespostaDaHistoria(perguntasSalvas)
     setModoHistoria(modo)
-    // Desde 02/12/2026 a B não tem mais a tela de dados depois da letra: nome
-    // e e-mail são pedidos NA tela da letra. Sessão antiga parada no 4 volta
-    // pra letra, onde os campos estão.
-    if (modo && step === 4) setStep(5)
+    // Desde 02/12/2026 não existe mais a tela de dados: nome e e-mail são
+    // pedidos NA tela da letra. Sessão antiga parada no 4 volta pra letra,
+    // onde os campos estão.
+    if (step === 4) setStep(5)
     setPerguntaExtra(data.perguntaExtra ?? (modo ? (perguntasSalvas[1] ?? "") : ""))
     setDicaOcasiao(data.dicaOcasiao ?? "")
     ultimaClassificada.current = modo ? `${data.answers?.[PERGUNTA_HISTORIA] ?? ""}|${data.dicaOcasiao ?? ""}` : ""
@@ -778,7 +787,7 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     setOrderId(null)
     setLeadCaptured(false)
     setShowLeadCapture(false)
-    setModoHistoria(variante === "B")
+    setModoHistoria(true)
     setPerguntaExtra("")
     setDicaOcasiao("")
     setTemaFalhou(false)
@@ -885,8 +894,11 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
   // Versão B: 4 etapas na ordem em que a pessoa as vê (o passo 4 do código,
   // dados, vem DEPOIS do 5, refrão). [número mostrado, nome].
   const etapaHistoria: [number, string] =
-    step === 3 ? [2, "Estilo"] : step === 5 ? [3, "Refrão"] : step === 4 ? [4, "Seus dados"] : [1, "Sua história"]
-  const progress = modoHistoria
+    step === 3 ? [2, "Estilo"] : step === 5 ? [3, "Sua letra"] : step === 4 ? [3, "Sua letra"] : [1, "Sua história"]
+  // Fluxo único desde 02/12/2026: história → estilo → letra → pagamento. Só
+  // a letra pronta (perguntas no passo 2) usa ainda a contagem antiga.
+  const fluxoNovo = modoHistoria || step === 3 || step === 5
+  const progress = fluxoNovo
     ? ((etapaHistoria[0] - 1 + (step === 2 ? 0.5 : 0)) / 4) * 100
     : ((step - 1 + internalQuestionProgress) / totalSteps) * 100
 
@@ -975,26 +987,6 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
 
   // Os dados de contato já estão completos e válidos?
   //
-  // O passo 4 é duplicata INTEGRAL da captura de lead — os mesmos quatro
-  // campos, inclusive "Para quem é essa música?". Quem preencheu a captura
-  // digitava tudo de novo depois de escolher o estilo, sem nada novo pra
-  // informar. Então o passo passa a aparecer só quando ainda falta algo.
-  //
-  // `leadCaptured` NÃO serve como condição: `handleLeadSkip` marca a captura
-  // como vista ("não mostra mais") deixando os campos VAZIOS. A bandeira diz
-  // que aquela tela não volta, não que os dados existem — quem pulou precisa
-  // do passo 4 tanto quanto antes.
-  //
-  // Esta constante é a fonte única: é ela que o passo 4 valida e é ela que
-  // decide se o passo existe. Separadas, as duas sairiam do ar uma da outra, e
-  // pular um passo que a validação ainda reprovaria prenderia a pessoa no
-  // resumo sem dizer o que falta.
-  const dadosDeContatoOk =
-    nome.trim() !== "" &&
-    EMAIL_RE.test(emailEfetivo) &&
-    (whatsapp.trim() === "" || WHATSAPP_RE.test(whatsapp)) &&
-    (ehComposicao || honoreeName.trim() !== "")
-
   function advanceQuestion() {
     setInterimText("")
     if (questionStep < questions.length - 1) {
@@ -1063,19 +1055,11 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
         return
       }
       setFaltaNoEstilo(null)
-      // Versão B: do estilo vai SEMPRE pro refrão; os dados vêm depois dele.
-      if (modoHistoria) {
-        setStep(5)
-        saveSession(buildSessionData({ step: 5 }), 5)
-        return
-      }
-      // Nada a preencher no passo 4: vai direto ao resumo, onde os dados
-      // aparecem e podem ser corrigidos.
-      if (dadosDeContatoOk) {
-        setStep(5)
-        saveSession(buildSessionData({ step: 5 }), 5)
-        return
-      }
+      // Do estilo vai SEMPRE pra letra: desde 02/12/2026 nome, e-mail e
+      // plano ficam na tela da letra (PlanosNaLetra), pra todo caminho.
+      setStep(5)
+      saveSession(buildSessionData({ step: 5 }), 5)
+      return
     }
 
     if (step === 4) {
@@ -1138,9 +1122,30 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     // nada a preencher, não há nada a rever. Sem isto o caminho ficaria
     // assimétrico — some indo, reaparece voltando — e a pessoa veria pela
     // primeira vez, de ré, uma tela que o wizard tinha decidido esconder.
-    if (step === 5 && dadosDeContatoOk) {
+    if (step === 5) {
       setStep(3)
       saveSession(buildSessionData({ step: 3 }), 3)
+      return
+    }
+    // Caminho guiado (janela "Me ajude"): o estilo volta pra 1ª tela com a
+    // janela aberta, já no tema e com as respostas dadas.
+    if (step === 3 && !ehComposicao) {
+      setModoHistoria(true)
+      setStep(1)
+      setAjuda("completo")
+      saveSession(buildSessionData({ step: 1 }), 1)
+      return
+    }
+    // 1ª pergunta do caminho antigo (letra pronta, ou sessão antiga da A):
+    // a tela de temas da A não existe mais pra quem chega — volta pra
+    // história, a 1ª tela de todo mundo desde 02/12/2026.
+    if (step === 2 && questionStep === 0) {
+      setModoHistoria(true)
+      setSelectedContext("")
+      setSelectedSubcategory("")
+      setAnswers({})
+      setStep(1)
+      saveSession(buildSessionData({ step: 1, modoHistoria: true, selectedContext: "", selectedSubcategory: "", answers: {} }), 1)
       return
     }
     if (step === 2 && questionStep > 0) {
@@ -1315,8 +1320,11 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
 
     const deuCerto = !!(r?.ok && r.context && r.subcategory)
     track("recepcao", deuCerto ? "historia_enviada" : "historia_tema_falhou")
-    let ctx = selectedContext
-    let sub = selectedSubcategory
+    // Respostas do caminho guiado ainda no estado (a pessoa foi pela janela,
+    // voltou e preferiu escrever): o tema de lá não vale pra esta história.
+    const veioDoGuiado = !ehRespostaDaHistoria(Object.keys(answers))
+    let ctx = veioDoGuiado ? "" : selectedContext
+    let sub = veioDoGuiado ? "" : selectedSubcategory
     if (deuCerto && !temaManual.current) { ctx = r!.context!; sub = r!.subcategory! }
     const extra = deuCerto ? (r!.pergunta ?? "").trim() : ""
     // Pergunta nova = resposta antiga não serve mais (era de outra pergunta).
@@ -1331,6 +1339,8 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     setAnswers(respostas)
     setTemaFalhou(falhou)
     if (extra) track("recepcao", "pergunta_extra")
+    // Sem tema da IA: a janela de temas já abre, em vez de um botão a mais.
+    if (falhou) setAjuda("tema")
 
     const proximo = extra || falhou ? 2 : 3
     setStep(proximo)
@@ -1365,13 +1375,59 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     saveSession(buildSessionData({ selectedContext: ctx, selectedSubcategory: sub }), step)
   }
 
-  // "Prefere que a gente pergunte?": volta ao caminho guiado (temas). Conta
-  // como B no teste (a pessoa viu a tela nova), mas segue o fluxo da A.
+  // "Me ajude a contar a história": abre a janela do caminho guiado.
   function irParaGuiado() {
     track("recepcao", "historia_guiado")
+    setAjuda("completo")
+  }
+
+  // Volta da janela. No "tema" (Trocar da ocasião), só troca o tema. No
+  // "completo", o caminho guiado terminou: grava tema, subtema e respostas
+  // EXATAMENTE como a versão A gravava (mesmas perguntas do catálogo, mesma
+  // ordem), então prévia, pedido e letra não mudam — e segue pro estilo.
+  function concluirAjuda(r: ResultadoAjuda) {
+    const soTema = ajuda === "tema"
+    setAjuda(null)
+    if (soTema) {
+      trocarTema(r.context, r.subcategory)
+      // A IA não achou o tema e não há pergunta extra: escolhida a ocasião,
+      // não sobra nada no passo 2 — segue direto pro estilo.
+      if (step === 2 && !perguntaExtra) {
+        setStep(3)
+        saveSession(buildSessionData({ step: 3, selectedContext: r.context, selectedSubcategory: r.subcategory }), 3)
+      }
+      return
+    }
+    track("recepcao", "ajuda_concluida")
+    let sid = sessionId
+    if (!sid) {
+      sid = crypto.randomUUID()
+      initSession(sid)
+    }
+    const nPerguntas = occasions.find((o) => o.label === r.context)
+      ?.wizard_subcategories.find((x) => x.label === r.subcategory)?.wizard_questions.length ?? 0
+    const qStep = Math.max(0, nPerguntas - 1)
+    setSelectedContext(r.context)
+    setSelectedSubcategory(r.subcategory)
+    setAnswers(r.answers)
+    setHonoreeName(r.honoreeName)
     setModoHistoria(false)
     setPerguntaExtra("")
-    contentRef.current?.scrollTo({ top: 0 })
+    setTemaFalhou(false)
+    setQuestionStep(qStep)
+    temaManual.current = false
+    ultimaClassificada.current = ""
+    setStep(3)
+    saveSession(buildSessionData({
+      step: 3,
+      questionStep: qStep,
+      selectedContext: r.context,
+      selectedSubcategory: r.subcategory,
+      answers: r.answers,
+      honoreeName: r.honoreeName,
+      modoHistoria: false,
+      perguntaExtra: "",
+    }), 3, sid)
   }
 
   // Refrão visto (ou não deu pra gerar): na B a próxima tela são os dados.
@@ -1557,6 +1613,22 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
   return (
     <div className="text-white font-sans" style={{ background: "#07060d" }}>
 
+      {/* Janela "Me ajude a contar a história" / "Trocar" da ocasião. Na raiz
+          da tela: dentro do conteúdo ela ficaria presa no contexto de
+          empilhamento da área que rola. */}
+      {ajuda && (
+        <AjudaHistoria
+          temas={temas}
+          temaInicial={selectedContext || dicaOcasiao}
+          subInicial={selectedContext ? selectedSubcategory : ""}
+          respostasIniciais={ehRespostaDaHistoria(Object.keys(answers)) ? {} : answers}
+          honoreeName={honoreeName}
+          soTema={ajuda === "tema"}
+          onConcluir={concluirAjuda}
+          onFechar={() => setAjuda(null)}
+        />
+      )}
+
       <div className="pointer-events-none fixed inset-0 z-0">
         <div className="absolute top-[-10%] left-[-5%] w-[55vw] h-[55vw] rounded-full blur-[120px] opacity-30"
              style={{ background: "radial-gradient(circle, #f0196b 0%, transparent 70%)" }} />
@@ -1606,7 +1678,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                 telas sem ver nada andar. Este rótulo mostra o avanço dentro
                 do wizard. */}
             <span className="text-[13px] font-medium text-white/55">
-              {modoHistoria
+              {fluxoNovo
                 ? <>Etapa {etapaHistoria[0]} de 4 · {etapaHistoria[1]}</>
                 : <>Etapa {step} de {totalSteps} · {ETAPAS_WIZARD[step - 1]}</>}
             </span>
@@ -1889,8 +1961,6 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
               setHonoreeName={setHonoreeName}
               historia={historia}
               setHistoria={setHistoria}
-              dica={dicaOcasiao}
-              setDica={setDicaOcasiao}
               enviando={classificando}
               esconderBotao={barraNoTeclado}
               onContinuar={enviarHistoria}
@@ -2061,7 +2131,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
           {/* ===== STEP 2 (versão B) — Tema entendido + pergunta extra ===== */}
           {!showLeadCapture && step === 2 && modoHistoria && (
             <PerguntaExtraTela
-              tema={<TemaEntendido temas={temas} context={selectedContext} subcategory={selectedSubcategory} obrigatorio={temaFalhou} onTrocar={trocarTema} />}
+              tema={<TemaEntendido context={selectedContext} subcategory={selectedSubcategory} onTrocar={() => setAjuda("tema")} />}
               pergunta={perguntaExtra}
               resposta={answers[perguntaExtra] ?? ""}
               setResposta={(fn) => setAnswers((prev) => ({ ...prev, [perguntaExtra]: fn(prev[perguntaExtra] ?? "") }))}
@@ -2150,9 +2220,14 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
               {/* Na B, o tema escolhido pela IA fica à vista (e trocável)
                   também aqui: sem pergunta extra, esta é a 1ª tela depois
                   da história. */}
-              {modoHistoria && (
+              {!ehComposicao && (
                 <div className="mb-4">
-                  <TemaEntendido temas={temas} context={selectedContext} subcategory={selectedSubcategory} onTrocar={trocarTema} />
+                  <TemaEntendido
+                    context={selectedContext}
+                    subcategory={selectedSubcategory}
+                    daIA={modoHistoria}
+                    onTrocar={() => setAjuda(modoHistoria ? "tema" : "completo")}
+                  />
                 </div>
               )}
               <div className="mb-4">
@@ -2487,21 +2562,8 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                     <div className="mt-3 bg-black/40 border border-white/10 rounded-2xl p-5 whitespace-pre-wrap text-gray-300 leading-relaxed text-sm max-h-80 overflow-y-auto">
                       {resumo}
                     </div>
-                    {/* Única porta para o passo 4 depois que ele deixou de
-                        aparecer sozinho. Sem ela, um WhatsApp digitado errado
-                        na captura de lead não teria conserto dentro do wizard
-                        — e é justamente o campo por onde a música é cobrada e
-                        entregue. Fica aqui dentro, junto do texto que a pessoa
-                        acabou de conferir, que é quando ela percebe o erro. */}
-                    <button
-                      onClick={() => {
-                        setStep(4)
-                        saveSession(buildSessionData({ step: 4 }), 4)
-                      }}
-                      className="mt-3 text-sm text-pink-400 underline underline-offset-2"
-                    >
-                      ✏️ Corrigir meus dados
-                    </button>
+                    {/* Nome e e-mail se corrigem logo abaixo, nos campos da
+                        própria tela (PlanosNaLetra): a tela de dados saiu. */}
                   </>
                 )}
               </div>

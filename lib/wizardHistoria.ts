@@ -25,9 +25,11 @@
 //     a byte, então a letra da prévia é reaproveitada (aproveitarPrevia.ts);
 //   - letra pós-pagamento, Suno, admin, player: nada muda.
 //
-// Desligar o teste: AB_HISTORIA.ativo = false. Todo mundo volta à A na
-// próxima visita, inclusive quem tinha sorteado B (o cookie é ignorado).
-// Sessões B em andamento continuam funcionando (a sessão guarda o modo).
+// TESTE ENCERRADO em 02/12/2026: a B virou o fluxo de todo mundo (o
+// CriarClient nasce com `modoHistoria` ligado). `AB_HISTORIA.ativo` ficou
+// false e hoje só controla sorteio/cookie — ligar de novo NÃO traz a A de
+// volta. O caminho guiado da A vive na janela "Me ajude a contar a
+// história" (app/criar/AjudaHistoria.tsx), que grava os mesmos dados.
 
 /** Rótulo da pergunta principal da B, como fica gravado em order_answers. */
 export const PERGUNTA_HISTORIA = "Conte a história"
@@ -71,7 +73,7 @@ export const DICAS_OCASIAO = ["Namoro", "Aniversário", "Mãe ou pai", "Amizade"
 //
 // Forçar uma versão (teste manual): ?ab=A ou ?ab=B na URL.
 export const AB_HISTORIA = {
-  ativo: true,
+  ativo: false,
   /** Fração do tráfego elegível que vê a B. */
   fracaoB: 0.5,
   cookie: "fm_ab_historia",
