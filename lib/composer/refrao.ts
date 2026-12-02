@@ -90,3 +90,63 @@ export function extrairRefrao(letra: string): string {
     .map((l) => l.texto)
     .join("\n")
 }
+
+// ── Letra inteira para a tela de revelação (decisão do Audrei, 30/11/2026) ──
+//
+// Até aqui a prévia mostrava só o refrão e borrava o resto. A partir de 30/11
+// a letra INTEIRA vai pra tela: é o momento em que a pessoa decide comprar, e
+// ler a própria história virando música do começo ao fim engaja mais que um
+// trecho. Risco assumido: copiar a letra e levá-la pra outro lugar (o que se
+// compra aqui é a música cantada, não o texto).
+//
+// Mesmas regras do refrão: rótulo de seção vira título (normalizado em
+// português), anotação de produção entre colchetes some, linha vazia separa
+// estrofes dentro da seção.
+
+export type SecaoLetra = {
+  /** "Verso", "Refrão"… ou null quando a letra começa sem rótulo. */
+  rotulo: string | null
+  refrao: boolean
+  /** Estrofes da seção; cada estrofe é uma lista de linhas. */
+  estrofes: string[][]
+}
+
+function rotuloEmPortugues(miolo: string): { rotulo: string; refrao: boolean } {
+  const m = miolo.toLowerCase().replace(/:$/, "").trim()
+  if (/^pr[ée][\s-]*refr[ãa]o|^pre[\s-]*chorus/.test(m)) return { rotulo: "Pré-refrão", refrao: false }
+  if (/^refr[ãa]o|^chorus|^final\s+chorus|^coro/.test(m)) return { rotulo: "Refrão", refrao: true }
+  if (/^verso|^verse/.test(m)) return { rotulo: "Verso", refrao: false }
+  if (/^ponte|^bridge/.test(m)) return { rotulo: "Ponte", refrao: false }
+  if (/^intro/.test(m)) return { rotulo: "Intro", refrao: false }
+  return { rotulo: "Final", refrao: false } // outro, final
+}
+
+export function secoesDaLetra(letra: string): SecaoLetra[] {
+  const secoes: SecaoLetra[] = []
+  let atual: SecaoLetra | null = null
+  let estrofe: string[] = []
+
+  const fechaEstrofe = () => {
+    if (atual && estrofe.length) atual.estrofes.push(estrofe)
+    estrofe = []
+  }
+  const fechaSecao = () => {
+    fechaEstrofe()
+    if (atual && atual.estrofes.length) secoes.push(atual)
+    atual = null
+  }
+
+  for (const l of (letra ?? "").split("\n").map(classificar)) {
+    if (l.tipo === "anotacao") continue
+    if (l.tipo === "secao") {
+      fechaSecao()
+      atual = { ...rotuloEmPortugues(l.miolo), estrofes: [] }
+      continue
+    }
+    if (l.tipo === "vazia") { fechaEstrofe(); continue }
+    if (!atual) atual = { rotulo: null, refrao: false, estrofes: [] }
+    estrofe.push(l.texto)
+  }
+  fechaSecao()
+  return secoes
+}

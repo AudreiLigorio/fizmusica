@@ -72,26 +72,10 @@ import {
   AB_HISTORIA, PERGUNTA_HISTORIA, HISTORIA_MIN, perguntasDaHistoria, ehRespostaDaHistoria,
   type VarianteHistoria,
 } from "@/lib/wizardHistoria"
+import { ComposicaoSuspense, RevelacaoLetra } from "./RevelacaoLetra"
+import type { SecaoLetra } from "@/lib/composer/refrao"
 
 const SESSION_KEY = "fizmusica_session_id"
-
-// A composição leva de 5 a 9 segundos (medido). As mensagens trocam a cada 3,5s
-// pra que a espera pareça trabalho acontecendo, não travamento.
-const PREVIA_MSGS = [
-  "Estamos produzindo o seu refrão…",
-  "Está ficando lindo…",
-  "Pensa comigo…",
-]
-
-// Texto decorativo do trecho borrado. NUNCA a continuação real da letra: borrar
-// no navegador não protege nada — bastaria abrir o inspetor pra ler a música
-// inteira de graça. A letra completa não sai do servidor.
-const PREVIA_BORRADA = [
-  "Naquela tarde o tempo parou",
-  "e o que era comum virou canção",
-  "Guardei no peito o que ficou",
-  "cada detalhe, cada razão",
-]
 
 // Formatos exigidos nos dados de contato. Subiram pra cá porque passaram a ter
 // DOIS leitores — a validação do passo 4 e a decisão de pular esse passo. Como
@@ -177,29 +161,6 @@ function ressincronizarCursor() {
   } catch { /* tipo de campo sem seleção */ }
 }
 
-// Destaca o nome de quem recebe a música dentro da prévia, como no anúncio:
-// ver o nome de quem ama dentro da letra é o que mais prende. Só destaca o que
-// estiver ESCRITO na letra — música própria não tem nome, e a IA às vezes não
-// usa. Nome composto ("Vovó Lúcia") destaca cada parte que aparecer.
-const LIGA_NOME = new Set(["de", "da", "do", "das", "dos", "e"])
-function letraComNome(letra: string, nome: string): React.ReactNode {
-  const partes = nome.trim().split(/\s+/).filter((p) => p.length >= 3 && !LIGA_NOME.has(p.toLowerCase()))
-  if (!partes.length) return letra
-  const esc = partes.map((p) => p.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).sort((a, b) => b.length - a.length)
-  const re = new RegExp(`(?<![\\p{L}])(${esc.join("|")})(?![\\p{L}])`, "giu")
-  const out: React.ReactNode[] = []
-  let ultimo = 0
-  for (const m of letra.matchAll(re)) {
-    const i = m.index ?? 0
-    if (i > ultimo) out.push(letra.slice(ultimo, i))
-    out.push(<strong key={i} className="text-pink-400 font-bold">{m[0]}</strong>)
-    ultimo = i + m[0].length
-  }
-  if (!out.length) return letra
-  if (ultimo < letra.length) out.push(letra.slice(ultimo))
-  return out
-}
-
 export default function CriarClient({ initialOccasions, planos = [], variante = null }: { initialOccasions: WizardOccasion[]; planos?: PlanoResumo[]; variante?: VarianteHistoria | null }) {
   return (
     <Suspense fallback={null}>
@@ -280,8 +241,11 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
   // a quem está comprando. Nada aqui bloqueia o botão de finalizar.
   const [previaStatus, setPreviaStatus] = useState<"inicial" | "gerando" | "revelado" | "calmo">("inicial")
   const [refrao, setRefrao] = useState("")
+  // Letra inteira em seções (desde 30/11/2026 a tela mostra tudo, não só o
+  // refrão). Vazia = servidor antigo ou letra sem como separar: a tela usa o
+  // `refrao` sozinho. Ver app/criar/RevelacaoLetra.tsx.
+  const [secoes, setSecoes] = useState<SecaoLetra[]>([])
   const [dadosAbertos, setDadosAbertos] = useState(false)
-  const [previaMsg, setPreviaMsg] = useState(0)
 
   // A tela do passo 1 separa as duas portas; o banco continua com uma lista só.
   const composicaoLivre = occasions.find((o) => o.label === "Composição Livre")
@@ -392,6 +356,11 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
   // Guarda contra o efeito rodando duas vezes (StrictMode) disparar a mesma
   // geração duas vezes ao entrar no passo 5. Zera junto com previaStatus.
   const previaAutoRef = useRef(false)
+  // Número do pedido de prévia em curso. Resposta de um pedido antigo é
+  // descartada: quem sai do resumo enquanto a letra é escrita e volta dispara
+  // uma 2ª geração, e a 1ª chegava depois e TROCAVA a letra no meio da leitura
+  // (achado em 30/11, com a letra inteira na tela ficou evidente).
+  const previaReq = useRef(0)
 
   // Lead capture (após 3ª pergunta respondida)
   const [showLeadCapture, setShowLeadCapture] = useState(false)
@@ -922,8 +891,10 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     if (step !== 5) {
       setPreviaStatus("inicial")
       setRefrao("")
+      setSecoes([])
       setDadosAbertos(false)
       previaAutoRef.current = false
+      previaReq.current++
     }
   }, [step])
 
@@ -941,15 +912,9 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
     }
   }, [step, previaStatus])
 
-  useEffect(() => {
-    if (previaStatus !== "gerando") return
-    setPreviaMsg(0)
-    const t = setInterval(() => setPreviaMsg((i) => Math.min(i + 1, PREVIA_MSGS.length - 1)), 3500)
-    return () => clearInterval(t)
-  }, [previaStatus])
-
   async function gerarPrevia() {
     if (!sessionId) { setPreviaStatus("calmo"); setDadosAbertos(true); return }
+    const meu = ++previaReq.current
     setPreviaStatus("gerando")
 
     // O servidor lê a história da sessão, e o save normal é debounced em 500ms.
@@ -971,14 +936,17 @@ function CriarMusicaInner({ initialOccasions, planos, variante }: { initialOccas
         body: JSON.stringify({ sessionId }),
       })
       const d = await res.json().catch(() => ({}))
+      if (meu !== previaReq.current) return // saiu do resumo; outra prévia manda
       if (d?.status === "ok" && d?.refrao) {
         setRefrao(d.refrao)
+        setSecoes(Array.isArray(d.secoes) ? d.secoes : [])
         setPreviaStatus("revelado")
         track("previa_letra", "revelada")
         return
       }
       track("previa_letra", d?.status === "limite" ? "limite" : "erro")
     } catch {
+      if (meu !== previaReq.current) return
       track("previa_letra", "erro")
     }
     // Sem refrão a conferência assume o papel principal, senão a tela fica vazia.
@@ -2364,13 +2332,35 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
           {/* ===== STEP 5 — Resumo ===== */}
           {!showLeadCapture && step === 5 && (
             <div>
+              {/* Título do resumo só sem a revelação: gerando e revelado têm
+                  o próprio título (RevelacaoLetra.tsx). */}
+              {(previaStatus === "inicial" || previaStatus === "calmo") && (
               <div className="mb-5">
                 <h1 className="text-xl font-bold tracking-tight">{modoHistoria ? "Veja como ficou" : "Confira o resumo antes de finalizar"}</h1>
               </div>
+              )}
+
+              {/* ── Prévia da letra ── (30/11/2026: revelação com a letra
+                  inteira — ver app/criar/RevelacaoLetra.tsx)
+                  "inicial" não renderiza nada: dura só o instante entre o
+                  mount do passo 5 e o efeito que dispara gerarPrevia(),
+                  passando pra "gerando" sozinho. */}
+
+              {previaStatus === "gerando" && <ComposicaoSuspense nome={honoreeName} />}
+
+              {previaStatus === "revelado" && (
+                <RevelacaoLetra
+                  secoes={secoes}
+                  refrao={refrao}
+                  nome={honoreeName}
+                  precoMinimo={planosDeMusica[0]?.price ?? null}
+                />
+              )}
 
               {/* Mesmos cards de sempre, só menores e sem o brilho: o glow
                   passa a ser exclusivo do card da letra, pra que os dois possam
-                  ser rosa sem disputar a atenção. */}
+                  ser rosa sem disputar a atenção. Desde a revelação (30/11)
+                  ficam DEPOIS da letra: o protagonista é ela. */}
               <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-5">
                 {[
                   { label: "Ocasião", value: selectedSubcategory },
@@ -2384,63 +2374,6 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                   </div>
                 ))}
               </div>
-
-              {/* ── Prévia da letra ──
-                  "inicial" não renderiza nada: dura só o instante entre o
-                  mount do passo 5 e o efeito que dispara gerarPrevia(),
-                  passando pra "gerando" sozinho. */}
-
-              {previaStatus === "gerando" && (
-                <div className="rounded-2xl px-5 py-8 mb-5 text-center"
-                     style={{ background: "rgba(240,25,107,0.06)", border: "1px solid rgba(240,25,107,0.25)" }}>
-                  <p className="text-sm font-semibold text-white">Compondo sua música</p>
-                  <p className="text-sm text-white/50 mt-1 mb-5">{PREVIA_MSGS[previaMsg]}</p>
-                  <div className="flex flex-col items-center gap-2">
-                    {[80, 62, 73].map((w, i) => (
-                      <div key={i} className="h-[7px] rounded-full animate-pulse"
-                           style={{ width: `${w}%`, background: `rgba(255,255,255,${0.13 - i * 0.03})`, animationDelay: `${i * 0.15}s` }} />
-                    ))}
-                  </div>
-                </div>
-              )}
-
-              {previaStatus === "revelado" && (
-                <div className="mb-5">
-                  <p className="text-sm font-semibold text-white mb-0.5">O refrão da sua música</p>
-                  <p className="text-sm text-white/45 mb-3">Escrito agora, a partir da história que você contou.</p>
-
-                  <div className="relative overflow-hidden rounded-2xl px-5 pt-4"
-                       style={{ background: "rgba(240,25,107,0.07)", border: "1px solid rgba(240,25,107,0.3)", boxShadow: "0 0 24px rgba(236,72,153,0.12)" }}>
-                    <p className="text-xs font-bold text-pink-400 uppercase tracking-widest mb-3">♪ Refrão</p>
-                    <p className="text-[17px] font-semibold text-white whitespace-pre-wrap" style={{ lineHeight: 1.7 }}>{letraComNome(refrao, honoreeName)}</p>
-
-                    <div aria-hidden="true" className="select-none mt-4" style={{ filter: "blur(4px)", opacity: 0.5 }}>
-                      {PREVIA_BORRADA.map((l, i) => (
-                        <p key={i} className="text-[17px] font-semibold text-white/75" style={{ lineHeight: 1.7 }}>{l}</p>
-                      ))}
-                      <div className="h-10" />
-                    </div>
-
-                    <div className="absolute left-0 right-0 bottom-0 h-32 flex items-end justify-center pb-3.5"
-                         style={{ background: "linear-gradient(to bottom, rgba(7,6,13,0), rgba(7,6,13,0.97) 62%)" }}>
-                      <div className="flex items-center gap-1.5 rounded-full px-3 py-1.5"
-                           style={{ background: "rgba(255,255,255,0.07)", border: "1px solid rgba(255,255,255,0.16)" }}>
-                        <span className="text-[13px] text-white/75">🔒 os versos, a ponte e o refrão final</span>
-                      </div>
-                    </div>
-                  </div>
-
-                  {/* Vender a música, não explicar a regra: é o ponto em que a
-                      pessoa decide. "Em minutos" = promessa do anúncio, e é
-                      verdade (~40s depois do pagamento). */}
-                  <p className="text-base font-bold text-white text-center mt-4 leading-snug">
-                    Agora imagine essa letra cantada, com melodia e produção profissional. 🎵
-                  </p>
-                  <p className="text-sm text-white/60 text-center mt-1.5 leading-relaxed">
-                    Sua música fica pronta em minutos depois da contratação, e você ainda pode pedir ajustes.
-                  </p>
-                </div>
-              )}
 
               {previaStatus === "calmo" && (
                 <div className="flex items-start gap-2.5 rounded-2xl px-4 py-3.5 mb-5"
@@ -2548,7 +2481,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                   <button onClick={irParaDadosB}
                           className="transition-all px-9 py-3.5 rounded-2xl text-base font-semibold text-white"
                           style={{ background: "linear-gradient(135deg, #f0196b, #d946ef)", boxShadow: "0 4px 24px rgba(240,25,107,0.4)" }}>
-                    Quero a música completa →
+                    {previaStatus === "revelado" ? "Quero ouvir cantada →" : "Quero a música completa →"}
                   </button>
                 )}
                 {step === 5 && !modoHistoria && (
@@ -2557,7 +2490,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                           style={{ background: "linear-gradient(135deg, #f0196b, #d946ef)", boxShadow: "0 4px 24px rgba(240,25,107,0.4)" }}>
                     {submitting ? (
                       <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Enviando…</>
-                    ) : "Finalizar e escolher produto →"}
+                    ) : previaStatus === "revelado" ? "Quero ouvir cantada →" : "Finalizar e escolher produto →"}
                   </button>
                 )}
               </div>
@@ -2607,7 +2540,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
               <button onClick={irParaDadosB}
                       className="w-full py-4 rounded-2xl text-base font-semibold text-white"
                       style={{ background: "linear-gradient(135deg, #f0196b, #d946ef)", boxShadow: "0 4px 24px rgba(240,25,107,0.4)" }}>
-                Quero a música completa →
+                {previaStatus === "revelado" ? "Quero ouvir cantada →" : "Quero a música completa →"}
               </button>
             ) : (
               <button onClick={handleFinalizar} disabled={submitting}
@@ -2615,7 +2548,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                       style={{ background: "linear-gradient(135deg, #f0196b, #d946ef)", boxShadow: "0 4px 24px rgba(240,25,107,0.4)" }}>
                 {submitting ? (
                   <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />Enviando…</>
-                ) : "Finalizar e escolher produto →"}
+                ) : previaStatus === "revelado" ? "Quero ouvir cantada →" : "Finalizar e escolher produto →"}
               </button>
             )}
           </div>

@@ -4,7 +4,7 @@ import { createServerClient } from "@/lib/supabase"
 import { getComposerSettings } from "@/lib/composer/settings"
 import { buildSessionContext } from "@/lib/composer/context"
 import { generateLyrics } from "@/lib/composer/gemini"
-import { extrairRefrao } from "@/lib/composer/refrao"
+import { extrairRefrao, secoesDaLetra } from "@/lib/composer/refrao"
 import { extractClientIp } from "@/lib/geoip"
 
 export const dynamic = "force-dynamic"
@@ -20,9 +20,11 @@ export const maxDuration = 60
 // o encantamento.
 const TIMEOUT_MS = 25_000
 
-// A letra INTEIRA nunca sai daqui — só o refrão. Borrar o resto no navegador
-// não protege nada (F12 e a pessoa lê tudo), então o que a tela borra é texto
-// decorativo fixo, não a continuação real da música.
+// Desde 30/11/2026 a letra INTEIRA sai daqui (`secoes`), por decisão do
+// Audrei: a tela de revelação mostra a música toda, e não mais só o refrão com
+// o resto borrado. Ver `secoesDaLetra` em lib/composer/refrao.ts. `refrao`
+// continua indo junto: é o que a tela usa se a letra não tiver como ser
+// separada, e o que versões antigas da página em cache ainda leem.
 type Previa = {
   assinatura: string
   refrao: string
@@ -65,7 +67,7 @@ export async function POST(req: NextRequest) {
   // Mesma história de antes: devolve o que já foi gerado. Ir e voltar na tela
   // conferindo não custa chamada nem consome teto.
   if (previa?.assinatura === assinatura && previa.refrao) {
-    return NextResponse.json({ status: "ok", refrao: previa.refrao })
+    return NextResponse.json({ status: "ok", refrao: previa.refrao, secoes: secoesDaLetra(previa.letra ?? "") })
   }
 
   // Daqui pra baixo a história mudou (ou é a primeira vez), então precisa gerar
@@ -156,5 +158,5 @@ export async function POST(req: NextRequest) {
       )
   }
 
-  return NextResponse.json({ status: "ok", refrao })
+  return NextResponse.json({ status: "ok", refrao, secoes: secoesDaLetra(nova.letra) })
 }

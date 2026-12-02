@@ -194,6 +194,27 @@ Fonte da verdade é o **`orderId`** (não só `localStorage`, que some em navega
 
 ---
 
+### 6.5 Revelação da letra no passo 5 — desde 2026-11-30
+
+**Por quê.** No anúncio pamela-v4 (24-30/11), quem passava da 1ª tela quase sempre via o refrão (7 de 16), mas só 2 dos 7 chegavam ao pagamento. A tela do refrão era um "resumo" frio: título "Veja como ficou"/"Confira o resumo", três barrinhas cinza durante a espera e o refrão num quadro com o resto **borrado**. Decisão do Audrei: transformar em celebração e mostrar a **letra inteira**.
+
+**Como ficou** (`app/criar/RevelacaoLetra.tsx`, usado nas versões A e B do wizard):
+1. **Espera** (`ComposicaoSuspense`, 5-10 s enquanto o Gemini escreve): coração pulsando com anéis e frases trocando sozinhas com o nome de quem recebe ("Procurando a rima perfeita pra Juliana…").
+2. **Revelação** (`RevelacaoLetra`): chuva de confete e corações por ~4 s (uma vez), título "A música pra **Nome** começou a nascer", letra inteira entrando linha a linha (atraso por linha com teto de 2,2 s), seções nomeadas em português, **refrão em destaque**, nome de quem recebe em rosa. Refrão que se repete igual aparece por inteiro só na 1ª vez; nas outras vira "♪ Refrão (repete)".
+3. **"Imagina tocando"**: frases alternando ("Imagina Nome ouvindo isso pela primeira vez 💗", "Agora com melodia, voz e produção de verdade", "Fica pronta em minutos depois do pagamento") + **preço de entrada** ("A partir de R$ X", menor plano de música). Os cartões de ocasião/estilo/emoção/voz passaram para **depois** da letra. O botão do passo 5 vira **"Quero ouvir cantada →"** quando a letra foi revelada (o que ele faz não mudou: B vai para os dados, A finaliza o pedido).
+
+**Limite de verdade — não remover.** Antes de pagar não existe música, só a letra. Nada na tela pode dizer ou sugerir "ouça a sua música".
+
+**Servidor.** `POST /api/wizard/previa-letra` passou a devolver `secoes` (letra inteira, de `secoesDaLetra` em `lib/composer/refrao.ts`: mesmas regras do refrão — rótulo de seção vira título, anotação de produção entre colchetes some, linha vazia separa estrofes). `refrao` continua indo junto (fallback quando a letra não tem como ser separada). Testado em 29 letras reais do banco: nenhuma vazia, 28 com refrão identificado. **Risco assumido pelo Audrei:** a letra completa sai do servidor antes do pagamento (antes, de propósito, só o refrão saía); dá para copiá-la. O que se vende é a música cantada.
+
+**Corrida corrigida junto.** Quem saía do passo 5 enquanto a letra era escrita e voltava disparava uma 2ª geração; a 1ª chegava depois e **trocava a letra no meio da leitura**. Agora cada pedido de prévia tem número (`previaReq` no `CriarClient`) e resposta de pedido antigo é descartada. As duas gerações ainda contam no teto da sessão (o servidor não sabe que a 1ª foi abandonada).
+
+**Medição.** O degrau do funil continua `previa_letra:revelada` (o teste A/B §6.4 decide por ele, e ele acontece antes desta tela — por isso a mudança pôde entrar com o teste rodando). Novo sinal: `previa_letra:leu_tudo` quando o fim da letra entra na tela. A métrica que importa é **refrão → pagamento** (antes: 2 de 7 no anúncio). Com ~8 refrões por semana, leva semanas para ter número; não dá para provar em dias.
+
+**Movimento.** Só CSS, sem biblioteca. Com `prefers-reduced-motion` a festa some e a letra aparece inteira e parada. Testado no celular e no desktop, tema claro e escuro, versões A e B.
+
+**Próximo nível proposto (não feito):** tocar um trecho da **própria** música antes do pagamento (geração no Suno para quem viu a letra e deixou os dados) — junto com a rodada 2 do teste A/B, depois de 02/12.
+
 ## 7. Rotas (resumo)
 
 ### 7.1 Páginas públicas
@@ -204,7 +225,7 @@ Fonte da verdade é o **`orderId`** (não só `localStorage`, que some em navega
 
 ### 7.3 APIs principais
 
-**Pedidos/jornada:** `POST/GET /api/orders`, `GET/PATCH /api/orders/[id]`, `GET /api/orders/[id]/status`, `POST /api/orders/[id]/fotos`, `POST /api/orders/[id]/contestar`, `POST /api/orders/[id]/aceitar-entrega`, `GET/PUT /api/wizard-session`, `GET /api/wizard`, `POST /api/wizard/previa-letra` (refrão antes de pagar), `POST /api/wizard/historia` (versão B: tema e pergunta extra pela IA — §6.4), `GET /api/produtos`, `GET /api/preparar/[token]`.
+**Pedidos/jornada:** `POST/GET /api/orders`, `GET/PATCH /api/orders/[id]`, `GET /api/orders/[id]/status`, `POST /api/orders/[id]/fotos`, `POST /api/orders/[id]/contestar`, `POST /api/orders/[id]/aceitar-entrega`, `GET/PUT /api/wizard-session`, `GET /api/wizard`, `POST /api/wizard/previa-letra` (letra antes de pagar: inteira desde 30/11, §6.5), `POST /api/wizard/historia` (versão B: tema e pergunta extra pela IA — §6.4), `GET /api/produtos`, `GET /api/preparar/[token]`.
 
 **Letra por IA:** `GET/POST /api/orders/[id]/letra`, `POST /api/orders/[id]/letra/gerar`, `POST /api/orders/[id]/letra/reprocessar`, `POST /api/orders/[id]/letra/aprovar`.
 
