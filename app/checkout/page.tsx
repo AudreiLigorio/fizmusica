@@ -42,6 +42,10 @@ function CheckoutContent() {
   const [errorMsg, setErrorMsg] = useState("")
   const [pixData, setPixData] = useState<{ qrCodeBase64: string; qrCode: string; ticketUrl: string | null } | null>(null)
   const [pixCopied, setPixCopied] = useState(false)
+  // Valor que o QR na tela cobra. Normalmente é o total da tela; num PIX
+  // retomado é o que foi gravado na cobrança (é ele que o banco vai mostrar).
+  const [pixValor, setPixValor] = useState<number | null>(null)
+  const [copiaFalhou, setCopiaFalhou] = useState(false)
   const [freeSubmitting, setFreeSubmitting] = useState(false)
   const pollRef = useRef<ReturnType<typeof setInterval> | null>(null)
   const payerEmailRef = useRef<string>("")
@@ -243,9 +247,20 @@ function CheckoutContent() {
 
   async function copyPix() {
     if (!pixData?.qrCode) return
-    await navigator.clipboard.writeText(pixData.qrCode)
+    try {
+      await navigator.clipboard.writeText(pixData.qrCode)
+    } catch {
+      // Navegador de dentro do Instagram às vezes nega a área de transferência:
+      // seleciona o código na tela pra pessoa copiar segurando o dedo.
+      const el = document.getElementById("pix-codigo")
+      if (el) { const r = document.createRange(); r.selectNodeContents(el); const sel = window.getSelection(); sel?.removeAllRanges(); sel?.addRange(r) }
+      track("checkout", "pix_copia_falhou")
+      setCopiaFalhou(true)
+      return
+    }
+    track("checkout", "pix_copiado")
     setPixCopied(true)
-    setTimeout(() => setPixCopied(false), 2000)
+    setTimeout(() => setPixCopied(false), 2500)
   }
 
   useEffect(() => () => { if (pollRef.current) clearInterval(pollRef.current) }, [])
@@ -303,12 +318,23 @@ function CheckoutContent() {
           router.replace(`/sucesso?orderId=${orderIdSucesso}&status=approved${mp}`)
           return
         }
-        if (s?.pix?.qrCodeBase64) {
+        // Retoma o PIX pendente SÓ se ele é do mesmo plano e não cobra mais
+        // que o preço desta tela (cupom/fidelidade podem ter baixado). Plano
+        // trocado: segue pro formulário, e o /payments/create cancela o PIX
+        // antigo ao gerar o novo. Antes retomava qualquer PIX pendente — quem
+        // voltava do Premium pro Essencial via R$ 12,90 no topo e um QR de
+        // R$ 99,90 embaixo (achado em 30/11/2026).
+        const pag = s?.pagamento as { productId: string | null; amount: number } | null | undefined
+        const mesmoPlano = !!pag && pag.productId === productId && pag.amount <= price + 0.01
+        if (s?.pix?.qrCodeBase64 && mesmoPlano) {
           setPixData(s.pix)
+          setPixValor(pag!.amount)
           setStatus("pix")
           startPixPolling()
+          track("checkout", "pix_retomado")
           return
         }
+        if (s?.pix?.qrCodeBase64) track("checkout", "pix_outro_plano")
       } catch {
         // segue para o formulário normal
       }
@@ -368,6 +394,7 @@ function CheckoutContent() {
         onReady: () => setStatus("ready"),
         onError: (error: any) => {
           console.error("[Brick error]", JSON.stringify(error))
+          track("checkout", "erro_brick")
           const msg = error?.message || error?.cause || JSON.stringify(error) || "Erro desconhecido"
           setErrorMsg(`Erro ao carregar pagamento: ${msg}`)
           setStatus("error")
@@ -399,6 +426,7 @@ function CheckoutContent() {
             }
 
             if (!res.ok || !data.success) {
+              track("checkout", "erro_pagamento")
               setErrorMsg(data.error ?? "Erro ao processar pagamento.")
               setStatus("error")
               return { error: data.error }
@@ -407,6 +435,8 @@ function CheckoutContent() {
             // PIX: mostra o QR na própria tela e aguarda a confirmação (webhook)
             if (data.pix?.qrCodeBase64) {
               setPixData(data.pix)
+              setPixValor(null) // valor = total da tela, que foi o cobrado
+              track("checkout", "pix_gerado")
               setStatus("pix")
               startPixPolling()
               return
@@ -544,39 +574,56 @@ function CheckoutContent() {
             </div>
           )}
 
-          {/* PIX — QR na tela + copia e cola */}
+          {/* PIX — copia e cola PRIMEIRO, QR depois.
+              Quase todo mundo paga pelo celular, e no celular não dá pra
+              "apontar a câmera" pro QR que está na própria tela: o caminho é
+              copiar o código e colar no app do banco. O texto antigo mandava
+              apontar a câmera e o botão de copiar era secundário (30/11/2026).
+              O QR fica pra quem está no computador. */}
           {status === "pix" && pixData && (
             <div className="flex flex-col items-center text-center">
-              <div className="inline-flex items-center gap-2 bg-yellow-500/10 border border-yellow-500/20 text-yellow-300 rounded-full px-4 py-1.5 text-[13px] font-medium mb-5">
+              <div className="inline-flex items-center gap-2 bg-yellow-500/10 border border-yellow-500/20 text-yellow-300 rounded-full px-4 py-1.5 text-[13px] font-medium mb-4">
                 ⏳ Aguardando pagamento via PIX
               </div>
 
-              <div className="bg-white p-4 rounded-2xl">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={`data:image/png;base64,${pixData.qrCodeBase64}`}
-                  alt="QR Code PIX"
-                  width={220}
-                  height={220}
-                  className="block"
-                />
-              </div>
-
-              <p className="text-white/70 text-[15px] mt-5 max-w-sm">
-                Abra o app do seu banco, escolha <strong>PIX → Pagar com QR Code</strong> e aponte para o código acima.
-              </p>
-              <p className="text-pink-400 font-bold text-lg mt-2">
-                R$ {displayTotal.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
+              <p className="text-pink-400 font-bold text-2xl">
+                R$ {(pixValor ?? displayTotal).toLocaleString("pt-BR", { minimumFractionDigits: 2 })}
               </p>
 
               <button
                 onClick={copyPix}
-                className="mt-5 w-full max-w-sm bg-white/10 border border-white/15 hover:bg-white/15 transition-all py-3 rounded-2xl text-base font-medium"
+                className="mt-5 w-full max-w-sm py-4 rounded-2xl text-base font-bold text-white transition-all hover:brightness-110"
+                style={{ background: pixCopied ? "linear-gradient(135deg,#16a34a,#22c55e)" : "linear-gradient(135deg,#f0196b,#d946ef)", boxShadow: "0 4px 20px rgba(240,25,107,0.35)" }}
               >
-                {pixCopied ? "✅ Código copiado!" : "📋 Copiar código PIX (copia e cola)"}
+                {pixCopied ? "✅ Código copiado! Agora cole no banco" : "📋 Copiar código PIX"}
               </button>
 
-              <p className="break-all text-[11px] text-white/30 mt-3 max-w-sm font-mono">{pixData.qrCode}</p>
+              <ol className="mt-5 w-full max-w-sm text-left space-y-2.5 text-[15px] text-white/75">
+                <li className="flex gap-3"><span className="shrink-0 w-6 h-6 rounded-full bg-pink-500/20 text-pink-300 text-[13px] font-bold flex items-center justify-center">1</span><span>Toque em <strong className="text-white">Copiar código PIX</strong></span></li>
+                <li className="flex gap-3"><span className="shrink-0 w-6 h-6 rounded-full bg-pink-500/20 text-pink-300 text-[13px] font-bold flex items-center justify-center">2</span><span>Abra o app do seu banco e escolha <strong className="text-white">PIX Copia e Cola</strong></span></li>
+                <li className="flex gap-3"><span className="shrink-0 w-6 h-6 rounded-full bg-pink-500/20 text-pink-300 text-[13px] font-bold flex items-center justify-center">3</span><span>Cole o código e confirme. Pode voltar aqui depois: a tela segue sozinha quando o pagamento cair.</span></li>
+              </ol>
+
+              {copiaFalhou && (
+                <p className="mt-4 max-w-sm text-[13px] text-yellow-300">
+                  Seu navegador não deixou copiar sozinho. Segure o dedo no código abaixo e toque em Copiar.
+                </p>
+              )}
+              <p id="pix-codigo" className={`break-all mt-4 max-w-sm font-mono select-all ${copiaFalhou ? "text-[13px] text-white/80 rounded-xl px-3 py-2 border border-yellow-500/30" : "text-[11px] text-white/35"}`}>{pixData.qrCode}</p>
+
+              <div className="mt-6 w-full max-w-sm border-t border-white/10 pt-5 flex flex-col items-center">
+                <p className="text-[13px] text-white/50 mb-3">Está no computador? Leia o QR Code com o celular:</p>
+                <div className="bg-white p-3 rounded-2xl">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={`data:image/png;base64,${pixData.qrCodeBase64}`}
+                    alt="QR Code PIX"
+                    width={180}
+                    height={180}
+                    className="block"
+                  />
+                </div>
+              </div>
 
               <div className="flex items-center gap-2 mt-6 text-white/50 text-sm">
                 <span className="w-4 h-4 border-2 border-pink-500 border-t-transparent rounded-full animate-spin" />

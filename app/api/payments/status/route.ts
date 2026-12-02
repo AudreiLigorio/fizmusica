@@ -19,7 +19,7 @@ export async function GET(req: Request) {
     .from("orders").select("paymentStatus").eq("id", orderId).maybeSingle()
 
   const { data: pay } = await supabase
-    .from("payments").select("mpPaymentId").eq("orderId", orderId).maybeSingle()
+    .from("payments").select("mpPaymentId, productId, amount").eq("orderId", orderId).maybeSingle()
 
   let mpStatus: string | null = null
   let pix: { qrCodeBase64: string; qrCode: string } | null = null
@@ -39,7 +39,14 @@ export async function GET(req: Request) {
 
   const paid = order?.paymentStatus === "PAID" || mpStatus === "approved"
 
-  const res = NextResponse.json({ paid, mpStatus, mpPaymentId: pay?.mpPaymentId ?? null, pix })
+  // Plano e valor do PIX pendente: o checkout só retoma este QR se a pessoa
+  // voltou pro MESMO plano. Sem isso, quem gerava PIX do Premium (R$ 99,90),
+  // voltava e escolhia o Essencial via "Essencial — R$ 12,90" no topo e o QR
+  // antigo de R$ 99,90 embaixo (achado em 30/11/2026).
+  const res = NextResponse.json({
+    paid, mpStatus, mpPaymentId: pay?.mpPaymentId ?? null, pix,
+    pagamento: pix ? { productId: pay?.productId ?? null, amount: Number(pay?.amount ?? 0) } : null,
+  })
   res.headers.set("Cache-Control", "no-store")
   return res
 }

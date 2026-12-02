@@ -251,6 +251,9 @@ Fonte da verdade é o **`orderId`** (não só `localStorage`, que some em navega
 
 - **Checkout Bricks** no `/checkout`, cartão/PIX/boleto, parcelamento até 12x.
 - **PIX na tela:** QR + copia-e-cola vêm na resposta do pagamento; polling (`/api/payments/status`) confirma sem sair da tela.
+- **Retomada do PIX em aberto (2026-12-02):** ao reabrir o checkout, o PIX pendente do pedido só é reaproveitado se for do **mesmo plano** e de valor **não maior** que o da tela (`/api/payments/status` devolve `pagamento: {productId, amount}`). Antes, qualquer PIX pendente era retomado e a pessoa que trocava de plano via o QR (e o valor) do plano antigo, sem chegar ao formulário — o cancelamento do PIX anterior em `payments/create` nunca rodava. Agora, plano diferente → abre o formulário, e o novo PIX cancela o antigo.
+- **Tela do PIX pensada pro celular (2026-12-02):** quem compra pelo anúncio está no celular e não consegue ler o QR da própria tela. A ação principal é **"Copiar código PIX"** com o valor em destaque e 3 passos de Copia e Cola; o QR fica embaixo, "Está no computador?". Se o navegador bloquear a cópia (navegador do Instagram), o código fica selecionado e aparece a dica de segurar o dedo.
+- **Eventos do checkout** (evento `checkout`, em `site_events`): `pix_gerado`, `pix_retomado`, `pix_outro_plano`, `pix_copiado`, `pix_copia_falhou`, `erro_brick`, `erro_pagamento` — para enxergar onde o PIX morre (gerou e não copiou? copiou e não pagou?).
 - **Vínculo pagamento↔pedido:** `external_reference = orderId`.
 - **Anti-duplo-pagamento (3 camadas, 2026-06-16):**
   1. `payments/create` recusa (`409 alreadyPaid`) se o pedido já está `PAID`.
