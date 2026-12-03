@@ -471,7 +471,7 @@ function ProdutosContent() {
 
         {/* Jornada completa */}
         <div className="shrink-0 px-4 border-b border-white/[0.06]">
-          <JourneyProgress current={2} />
+          <JourneyProgress current={4} />
         </div>
 
         {/* Mobile: Voltar no topo */}

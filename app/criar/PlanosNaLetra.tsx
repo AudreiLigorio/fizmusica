@@ -15,8 +15,13 @@ import type { PlanoResumo } from "./CriarClient"
 //
 // Regras combinadas com o Audrei:
 // - Todos os planos de MÚSICA aparecem (o pacote de créditos não é música e
-//   fica fora — ver o caso de 30/10 na DOCUMENTACAO). Plano que veio do
-//   anúncio/home já vem marcado; sem origem, nenhum vem marcado.
+//   fica fora da lista — ver o caso de 30/10 na DOCUMENTACAO). Plano que veio
+//   do anúncio/home já vem marcado; sem origem, nenhum vem marcado.
+// - Desde 03/12/2026: quem chega com um plano escolhido vê SÓ esse plano,
+//   aberto, com "Trocar" (antes via a lista inteira de novo, e a caixinha do
+//   topo repetia o plano). E o pacote virou escolha de verdade: aparece
+//   quando é o escolhido (veio da home ou do Essencial) e é oferecido dentro
+//   dos detalhes do Essencial — o plano que o crédito paga.
 // - Os detalhes de cada plano abrem AQUI, um de cada vez, com a mesma lista
 //   ✓/✕ da /produtos (lib/planoItens.ts). "Ver como fica" abre por cima.
 // - Contato: só nome e e-mail (o link da música chega no e-mail). WhatsApp era
@@ -38,8 +43,8 @@ export default function PlanosNaLetra(props: {
   termsAccepted: boolean
   setTermsAccepted: (v: boolean) => void
   temHomenageado: boolean
-  /** Pacote de créditos existe: oferece a porta pra ele (vai à /produtos). */
-  onVerPacote?: () => void
+  /** Pacote de créditos (fora da lista; entra quando escolhido). */
+  pacote: PlanoResumo | null
   /** Preço das fotos compradas depois (produto `upgrade-fotos`). */
   precoFotosDepois?: number | null
 }) {
@@ -48,8 +53,35 @@ export default function PlanosNaLetra(props: {
   // vê de cara o que leva (e o ✕ "Sem fotos" do Essencial).
   const [aberto, setAberto] = useState<string | null>(selecionado?.id ?? null)
   const [previa, setPrevia] = useState<PlanoResumo | null>(null)
+  // Plano que o "Escolher" da prévia marca. É o próprio, menos no pacote: a
+  // prévia dele mostra a música do Essencial (é o que cada crédito vira), mas
+  // escolher ali tem que manter o PACOTE.
+  const [previaPara, setPreviaPara] = useState<PlanoResumo | null>(null)
+  // Chegou com plano escolhido (home, anúncio, retomada): só ele, com Trocar.
+  const [verLista, setVerLista] = useState(!selecionado)
 
   if (!planos.length) return null
+
+  const { pacote } = props
+  const ehPacote = (p: PlanoResumo | null) => !!p && (p.credits_granted ?? 0) > 0
+  const pacoteEscolhido = ehPacote(selecionado) ? selecionado : null
+  // O plano que o crédito paga (Essencial). É ele que o pacote "barateia", e é
+  // nos detalhes dele que o pacote é oferecido.
+  const planoDoCredito = planos.filter((p) => (p.credit_price ?? 0) > 0).sort((a, b) => a.price - b.price)[0] ?? null
+  const porMusica = pacote && (pacote.credits_granted ?? 0) > 0 ? pacote.price / (pacote.credits_granted ?? 1) : null
+  const visiveis: PlanoResumo[] = !verLista && selecionado
+    ? [selecionado]
+    : [...planos, ...(pacoteEscolhido ? [pacoteEscolhido] : [])]
+  const destaque = (p: PlanoResumo) => ehPacote(p)
+    ? `esta música + ${(p.credits_granted ?? 1) - 1} pra criar depois`
+    : destaqueDoPlano(p)
+  const itens = (p: PlanoResumo) => ehPacote(p)
+    ? [
+        { ok: true, texto: `${p.credits_granted} músicas: esta agora e mais ${(p.credits_granted ?? 1) - 1} quando quiser` },
+        ...(porMusica != null ? [{ ok: true, texto: `Sai R$ ${fmt(porMusica)} por música${planoDoCredito ? ` (avulsa: R$ ${fmt(planoDoCredito.price)})` : ""}` }] : []),
+        ...(planoDoCredito ? itensDoPacote(planoDoCredito) : []),
+      ]
+    : itensDoPacote(p)
 
   // Plano com fotos mais barato: no aviso do plano sem fotos, quando o preço
   // das fotos depois é o MESMO dele, a frase diz isso — é a informação que
@@ -58,12 +90,20 @@ export default function PlanosNaLetra(props: {
 
   return (
     <div className="mt-2 mb-4">
-      <h2 id="secao-planos" className="text-lg font-bold tracking-tight mb-3 scroll-mt-6 lg:scroll-mt-28">
-        Escolha como quer a sua música
-      </h2>
+      <div className="flex items-baseline justify-between gap-3 mb-3">
+        <h2 id="secao-planos" className="text-lg font-bold tracking-tight scroll-mt-6 lg:scroll-mt-28">
+          {!verLista && selecionado ? "Sua escolha" : "Escolha como quer a sua música"}
+        </h2>
+        {!verLista && selecionado && (
+          <button type="button" onClick={() => setVerLista(true)}
+                  className="shrink-0 text-sm font-semibold text-white/60 underline underline-offset-2">
+            Trocar
+          </button>
+        )}
+      </div>
 
       <div className="flex flex-col gap-2">
-        {planos.map((p) => {
+        {visiveis.map((p) => {
           const sel = selecionado?.id === p.id
           const abrir = aberto === p.id
           return (
@@ -90,7 +130,7 @@ export default function PlanosNaLetra(props: {
                 </span>
                 <span className="flex-1 min-w-0">
                   <span className="block text-[16px] font-semibold text-white leading-tight">{p.name}</span>
-                  <span className="block text-[13px] text-white/55 mt-0.5">{destaqueDoPlano(p)}</span>
+                  <span className="block text-[13px] text-white/55 mt-0.5">{destaque(p)}</span>
                 </span>
                 <span className="text-[16px] font-semibold whitespace-nowrap" style={{ color: "#f472b6" }}>
                   R$ {fmt(p.price)}
@@ -100,7 +140,7 @@ export default function PlanosNaLetra(props: {
               {abrir ? (
                 <div className="px-4 pb-3 -mt-1">
                   <ul className="space-y-1 mb-2">
-                    {itensDoPacote(p).map((it) => (
+                    {itens(p).map((it) => (
                       <li key={it.texto} className="flex items-start gap-2 text-sm leading-snug"
                           style={{ color: it.ok ? "rgba(255,255,255,0.85)" : "rgba(255,255,255,0.55)" }}>
                         <span aria-hidden="true" className="shrink-0 w-4 text-center font-bold"
@@ -116,7 +156,7 @@ export default function PlanosNaLetra(props: {
                   {(p.photo_limit ?? 0) > 0 && (
                     <p className="text-[13px] text-white/55 mb-2">As fotos você envia depois do pagamento.</p>
                   )}
-                  {(p.photo_limit ?? 0) === 0 && props.precoFotosDepois != null && (
+                  {(p.photo_limit ?? 0) === 0 && !ehPacote(p) && props.precoFotosDepois != null && (
                     <p className="text-[13px] text-white/55 mb-2">
                       Quer fotos depois? Dá pra adicionar à parte, a partir de R$ {fmt(props.precoFotosDepois)}
                       {comFotos && Math.abs(comFotos.price - props.precoFotosDepois) < 0.01
@@ -124,7 +164,24 @@ export default function PlanosNaLetra(props: {
                         : "."}
                     </p>
                   )}
-                  <button type="button" onClick={() => setPrevia(p)}
+                  {/* Pacote dentro do plano que o crédito paga (Essencial):
+                      é ali que "várias músicas" faz a conta fechar. */}
+                  {pacote && porMusica != null && planoDoCredito?.id === p.id && (
+                    <div className="rounded-xl border border-pink-500/35 bg-pink-500/[0.07] px-3.5 py-3 mb-3">
+                      <p className="text-sm font-semibold text-white leading-snug">
+                        Vai fazer mais de uma? {pacote.credits_granted} músicas por R$ {fmt(pacote.price)}
+                      </p>
+                      <p className="text-[13px] text-white/60 mt-0.5">
+                        Sai R$ {fmt(porMusica)} cada. Esta é a primeira; as outras você cria quando quiser.
+                      </p>
+                      <button type="button"
+                              onClick={() => { props.onSelecionar(pacote); setAberto(pacote.id) }}
+                              className="mt-2.5 text-sm font-semibold text-pink-300 underline underline-offset-2">
+                        Escolher o pacote
+                      </button>
+                    </div>
+                  )}
+                  <button type="button" onClick={() => { setPrevia(ehPacote(p) ? (planoDoCredito ?? p) : p); setPreviaPara(p) }}
                           className="text-sm font-medium text-pink-300 underline underline-offset-2">
                     ▶ Ver como fica
                   </button>
@@ -139,13 +196,6 @@ export default function PlanosNaLetra(props: {
           )
         })}
       </div>
-
-      {props.onVerPacote && (
-        <button type="button" onClick={props.onVerPacote}
-                className="mt-3 text-[13px] text-white/60 underline underline-offset-2">
-          Vai fazer várias músicas? Ver o pacote com 10
-        </button>
-      )}
 
       {/* ── Contato: pra onde vai a música ── */}
       <h2 className="text-lg font-bold tracking-tight mt-7 mb-3">Pra onde mandamos a sua música?</h2>
@@ -211,8 +261,8 @@ export default function PlanosNaLetra(props: {
       {previa && (
         <VerComoFica
           plano={previa}
-          selecionado={selecionado?.id === previa.id}
-          onEscolher={() => { props.onSelecionar(previa); setAberto(previa.id) }}
+          selecionado={selecionado?.id === (previaPara ?? previa).id}
+          onEscolher={() => { const alvo = previaPara ?? previa; props.onSelecionar(alvo); setAberto(alvo.id) }}
           onFechar={() => setPrevia(null)}
         />
       )}

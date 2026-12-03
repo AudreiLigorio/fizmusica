@@ -109,6 +109,18 @@ export async function GET(req: NextRequest) {
     if (opcoes.length) ofertaFotos = { preco: opcoes[0].preco, fotos: Math.max(...opcoes.map((x) => x.fotos)), aPartirDe: opcoes.length > 1 }
   } catch { /* sem preço */ }
 
+  // Oferta do pacote na música sem fotos (Essencial, e a paga com crédito,
+  // que vira Essencial): "sua próxima por R$ 4,99". 03/12/2026, pedido do
+  // Audrei. Pacote desativado no admin = sem cartão.
+  let ofertaPacote: { id: string; preco: number; creditos: number } | null = null
+  try {
+    const { data: pac } = await supabase
+      .from("products").select("id, price, credits_granted")
+      .eq("active", true).gt("credits_granted", 0)
+      .order("price", { ascending: true }).limit(1).maybeSingle()
+    if (pac) ofertaPacote = { id: pac.id, preco: Number(pac.price), creditos: Number(pac.credits_granted) }
+  } catch { /* sem oferta */ }
+
   const orders = semPacotes.map((o) => {
     // Renomeia sunoStatus/sunoTracks para nomes neutros na resposta — a chave literal
     // do JSON é o único lugar onde "suno" chegaria ao cliente (via DevTools/Network).
@@ -176,6 +188,7 @@ export async function GET(req: NextRequest) {
         : 0,
       features,
       ofertaFotos: features.fotos === 0 ? ofertaFotos : null,
+      ofertaPacote: features.fotos === 0 ? ofertaPacote : null,
       answers,
       payments: paymentRow,
     }

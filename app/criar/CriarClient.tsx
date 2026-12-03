@@ -102,6 +102,8 @@ function maskWhatsapp(value: string): string {
 // texto livre): sem fotos tem que estar escrito, pra ninguém esperar as fotos
 // do vídeo do anúncio num plano que não tem.
 function resumoDoPlano(p: PlanoResumo): string {
+  const creditos = p.credits_granted ?? 0
+  if (creditos > 0) return `Esta música + ${creditos - 1} pra criar depois · R$ ${(p.price / creditos).toLocaleString("pt-BR", { minimumFractionDigits: 2 })} cada`
   const fotos = p.photo_limit ?? 0
   if (fotos > 0) return `Música com até ${fotos} fotos sincronizadas`
   return `Música${p.feat_lyrics_sync ? " com letra sincronizada" : ""}, sem fotos`
@@ -112,6 +114,8 @@ export type PlanoResumo = {
   photo_limit?: number | null; feat_lyrics_sync?: boolean | null
   feat_qrcode?: boolean | null; feat_revision?: boolean | null; category?: string | null
   credits_granted?: number | null
+  /** > 0 = a música pode ser paga com crédito do pacote (o Essencial). */
+  credit_price?: number | null
   /** Tem prazo de entrega a escolher (só a /produtos sabe pedir). */
   tem_prazos?: boolean
 }
@@ -247,6 +251,11 @@ function CriarMusicaInner({ initialOccasions, planos, variante, precoFotosDepois
     () => planos.filter((p) => !p.credits_granted).sort((a, b) => a.price - b.price),
     [planos]
   )
+  // Pacote de créditos: não é plano de música, mas desde 03/12/2026 é uma
+  // escolha de verdade no wizard (pedido do Audrei: quem toca no pacote na
+  // home chegava à letra com ele "escolhido" e a tela não o mostrava). Pago,
+  // 1 crédito paga a música do wizard (vínculo `pacote_para_pedido`, 077).
+  const pacote = useMemo(() => planos.find((p) => (p.credits_granted ?? 0) > 0) ?? null, [planos])
   const [error, setError] = useState("")
   const [questionStep, setQuestionStep] = useState(0)
   const [submitting, setSubmitting] = useState(false)
@@ -1531,18 +1540,6 @@ function CriarMusicaInner({ initialOccasions, planos, variante, precoFotosDepois
     handleFinalizar()
   }
 
-  // Pacote de créditos: não é plano de música, então não entra na lista da
-  // letra. A porta pra ele cria o pedido (com o contato da tela) e leva à
-  // /produtos, onde o pacote paga a música em aberto (migração 077).
-  const temPacote = planos.some((p) => (p.credits_granted ?? 0) > 0)
-  function verPacote() {
-    if (nome.trim().length < 2 || !EMAIL_RE.test(emailEfetivo)) {
-      mostrarErro("Deixe seu nome e e-mail logo abaixo pra ver o pacote.", nome.trim().length < 2 ? "campo-nome" : "campo-email")
-      return
-    }
-    handleFinalizar("pacote")
-  }
-
   // Rótulo do botão da letra (desktop e barra do celular). Sem plano escolhido
   // ele não promete preço: pede a escolha e, no toque, rola até os planos.
   const rotuloQuererOuvir = submitting
@@ -1555,7 +1552,7 @@ function CriarMusicaInner({ initialOccasions, planos, variante, precoFotosDepois
   /* FINALIZAR                                         */
   /* ================================================= */
 
-  const handleFinalizar = async (destino?: "pacote") => {
+  const handleFinalizar = async () => {
     setError("")
     if (!termsAccepted) {
       mostrarErro("Para continuar, marque que aceita os Termos de Uso e a Política de Privacidade.", "aceite-termos")
@@ -1644,8 +1641,35 @@ function CriarMusicaInner({ initialOccasions, planos, variante, precoFotosDepois
       // tem algo a pedir que só ela sabe: prazo de entrega, endereço de item
       // físico, o aviso de compra bloqueada no app, ou o pacote de créditos.
       const plano = planoPre
+      // Pacote escolhido (03/12/2026): compra o pacote JÁ vinculado a esta
+      // música e vai direto ao pagamento — o mesmo que o bloco do pacote da
+      // /produtos faz, sem a ida até lá. No app com compra bloqueada segue
+      // pra /produtos, que sabe mostrar o aviso.
+      if (plano && (plano.credits_granted ?? 0) > 0 && !compraBloqueadaNoApp) {
+        const { data: { session } } = await supabase.auth.getSession()
+        const rp = await fetch("/api/creditos/comprar", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            ...(session ? { Authorization: `Bearer ${session.access_token}` } : {}),
+          },
+          body: JSON.stringify({ productId: plano.id, pedidoPendente: finalOrderId }),
+        })
+        const dp = await rp.json().catch(() => ({}))
+        if (!rp.ok || !dp.orderId) {
+          mostrarErro(dp.error ?? "Não foi possível iniciar a compra do pacote.")
+          setSubmitting(false)
+          return
+        }
+        const qsp = new URLSearchParams({
+          orderId: dp.orderId, productId: dp.productId, productName: dp.productName, price: String(dp.price),
+        })
+        if (dp.pedidoVinculado) qsp.set("voltarPara", String(dp.pedidoVinculado))
+        router.push(`/checkout?${qsp.toString()}`)
+        return
+      }
       const precisaDaProdutos =
-        destino === "pacote" || !plano || compraBloqueadaNoApp ||
+        !plano || compraBloqueadaNoApp ||
         !!plano.tem_prazos || (plano.category ?? "").toUpperCase().includes("PHYSICAL")
       if (precisaDaProdutos) {
         router.push(`/produtos?orderId=${finalOrderId}${plano ? `&produto=${encodeURIComponent(plano.id)}` : ""}`)
@@ -1752,7 +1776,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
 
         {/* ── Jornada completa (todas as páginas) ── */}
         <div className={`shrink-0 border-b border-white/[0.06] px-4 ${teclado ? "hidden" : ""} ${semCabecalho ? "max-lg:hidden" : ""}`}>
-          <JourneyProgress current={1} />
+          <JourneyProgress current={fluxoNovo ? (etapaHistoria[0] as 1 | 2 | 3) : 1} />
         </div>
 
         {/* ── Mobile: barra de progresso + topo ── */}
@@ -1766,7 +1790,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
               <button onClick={voltarTela} disabled={submitting}
                       className="text-white/50 text-sm disabled:opacity-30">← Voltar</button>
             ) : <div />}
-            {/* A barra de cima (Ocasião · Experiência · ...) é a jornada INTEIRA
+            {/* A barra de cima (História · Estilo · Letra · Pagamento) é a jornada INTEIRA
                 e fica no 1 durante todo o wizard — a pessoa respondia cinco
                 telas sem ver nada andar. Este rótulo mostra o avanço dentro
                 do wizard. */}
@@ -1801,7 +1825,10 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                 pelo link do anúncio e achou que estava quebrado. Trocar não
                 navega: atualiza o ?produto= no lugar (o resto da URL, com a
                 origem do anúncio, fica). */}
-            {planoPre && (
+            {/* Na tela da letra (5) o plano escolhido aparece na própria lista
+                (PlanosNaLetra), marcado e com "Trocar": a caixinha daqui
+                repetia a mesma informação duas vezes. */}
+            {planoPre && step !== 5 && (
               <div className="mb-6 rounded-2xl border border-white/10 bg-white/[0.04] px-4 py-3">
                 <div className="flex items-center gap-3">
                   <svg viewBox="0 0 24 24" className="w-4 h-4 shrink-0" style={{ color: "#22c55e" }}
@@ -1812,7 +1839,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                     Plano{" "}
                     <span className="font-semibold text-white">{planoPre.name}</span>
                     <span className="text-white/50"> — R$ {planoPre.price.toLocaleString("pt-BR", { minimumFractionDigits: 2 })}</span>
-                    {step === 1 && ((planoPre.photo_limit ?? 0) === 0 && planosDeMusica.some((p) => (p.photo_limit ?? 0) > 0) ? (
+                    {step === 1 && (!(planoPre.credits_granted ?? 0) && (planoPre.photo_limit ?? 0) === 0 && planosDeMusica.some((p) => (p.photo_limit ?? 0) > 0) ? (
                       // Sem fotos segue DITO (o vídeo do anúncio tem fotos),
                       // mas como caminho, não como falta.
                       <span className="block text-[13px] text-white/50 mt-0.5">
@@ -1824,7 +1851,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                       <span className="block text-[13px] text-white/50 mt-0.5">{resumoDoPlano(planoPre)}</span>
                     ))}
                   </p>
-                  {planosDeMusica.length > 1 && (
+                  {planosDeMusica.length + (pacote ? 1 : 0) > 1 && (
                     <button
                       type="button"
                       onClick={() => setTrocandoPlano((v) => !v)}
@@ -1837,7 +1864,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                 </div>
                 {trocandoPlano && (
                   <div className="mt-3 grid gap-2">
-                    {planosDeMusica.map((p) => {
+                    {[...planosDeMusica, ...(pacote ? [pacote] : [])].map((p) => {
                       const atual = p.id === planoPre.id
                       return (
                         <button
@@ -2695,7 +2722,7 @@ WHATSAPP: ${whatsapp}${honoreeName ? `\nHOMENAGEADO: ${honoreeName}` : ""}`
                   termsAccepted={termsAccepted}
                   setTermsAccepted={setTermsAccepted}
                   temHomenageado={!ehComposicao && !!honoreeName.trim()}
-                  onVerPacote={temPacote ? verPacote : undefined}
+                  pacote={pacote}
                   precoFotosDepois={precoFotosDepois}
                 />
               )}

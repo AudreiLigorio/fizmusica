@@ -3,12 +3,15 @@
 import { useEffect, useState } from "react"
 import { createPortal } from "react-dom"
 import FotosPanel from "./FotosPanel"
+import { supabase } from "@/lib/supabase"
 import type { PlanFeatures } from "@/lib/planFeatures"
 
 type Track = { audioId: string; audioUrl: string; imageUrl: string | null; title: string | null; duration: number | null }
 
 /** Oferta de "Adicionar fotos" para plano sem fotos (ver lib/fotosUpgrade). */
 export type OfertaFotos = { preco: number; fotos: number; aPartirDe: boolean }
+/** Pacote de créditos ativo, oferecido na música sem fotos (03/12/2026). */
+export type OfertaPacote = { id: string; preco: number; creditos: number }
 
 const brl = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
 const GRADIENTE = "linear-gradient(135deg, #f0196b, #d946ef)"
@@ -44,6 +47,7 @@ export default function VersoesEntregues({
   linkAtivo = true,
   linkPrazoDias = null,
   ofertaFotos = null,
+  ofertaPacote = null,
   onQr,
   onNaoGostei,
   onChanged,
@@ -64,6 +68,7 @@ export default function VersoesEntregues({
   // que contratou, em vez de só ver "expirou" sem referência.
   linkPrazoDias?: number | null
   ofertaFotos?: OfertaFotos | null
+  ofertaPacote?: OfertaPacote | null
   onQr: () => void
   onNaoGostei?: () => void
   onChanged?: () => void
@@ -245,6 +250,11 @@ export default function VersoesEntregues({
           propósito: a pessoa acabou de ver a capa no lugar das fotos. */}
       {ofereceFotos && <OfertaDeFotos token={photoToken!} oferta={ofertaFotos} />}
 
+      {/* ── PRÓXIMA MÚSICA (pacote) ── só na música sem fotos: é o
+          Essencial que o crédito paga. Menor que o das fotos, de propósito:
+          a oferta desta música vem antes da próxima. */}
+      {ofertaPacote && features.fotos === 0 && <ProximaPeloPacote oferta={ofertaPacote} />}
+
       {/* ── FAÇA A SURPRESA ── QR Code, o desfecho */}
       {temPassoQr && (
         <section>
@@ -420,6 +430,58 @@ function ResumoFotos({ token, limite, onChange }: { token: string; limite: numbe
    verdade: fotos de exemplo, o que a pessoa ganha, o preço e um botão cheio.
    As fotos são as do "Ver como fica" da /produtos (casal de exemplo), não da
    pessoa: a promessa é "as SUAS passam aqui". */
+// "Sua próxima música por R$ 4,99". Quem ainda tem crédito vê o saldo e
+// "Criar a próxima" em vez da oferta — vender pacote a quem já tem é ruído.
+// A compra é pelo próprio wizard (/criar?produto=pacote): ali o pacote é
+// escolha de verdade e o 1º crédito já paga a música nova.
+function ProximaPeloPacote({ oferta }: { oferta: OfertaPacote }) {
+  const [saldo, setSaldo] = useState<number | null>(null)
+  useEffect(() => {
+    let vivo = true
+    ;(async () => {
+      try {
+        const { data: { session } } = await supabase.auth.getSession()
+        if (!session) { if (vivo) setSaldo(0); return }
+        const r = await fetch("/api/creditos", { headers: { Authorization: `Bearer ${session.access_token}` } })
+          .then((x) => x.json()).catch(() => null)
+        if (vivo) setSaldo(Number(r?.saldo ?? 0))
+      } catch { if (vivo) setSaldo(0) }
+    })()
+    return () => { vivo = false }
+  }, [])
+  // Carregando: não pisca a oferta pra quem tem saldo.
+  if (saldo === null) return null
+  const porMusica = oferta.preco / Math.max(oferta.creditos, 1)
+  const temSaldo = saldo > 0
+  return (
+    <div className="rounded-2xl border border-fuchsia-500/30 bg-fuchsia-500/[0.07] p-4">
+      <p className="text-[11px] font-bold uppercase tracking-wider text-fuchsia-300 mb-0.5">Sua próxima música</p>
+      {temSaldo ? (
+        <>
+          <p className="text-[16px] font-bold text-white leading-snug">
+            Você tem {saldo} {saldo === 1 ? "música" : "músicas"} no seu pacote
+          </p>
+          <p className="text-sm text-white/60 mt-1">Conte outra história: o crédito paga a próxima inteira.</p>
+        </>
+      ) : (
+        <>
+          <p className="text-[16px] font-bold text-white leading-snug">
+            Faça a próxima por R$ {brl(porMusica)}
+          </p>
+          <p className="text-sm text-white/60 mt-1">
+            Pacote com {oferta.creditos} músicas por R$ {brl(oferta.preco)}. A primeira você já cria agora, as outras quando quiser.
+          </p>
+        </>
+      )}
+      <a href={temSaldo ? "/criar" : `/criar?produto=${encodeURIComponent(oferta.id)}`}
+        className="mt-3 flex w-full items-center justify-center rounded-xl py-3 text-sm font-bold text-white transition-all hover:brightness-110"
+        style={{ background: GRADIENTE }}>
+        {temSaldo ? "Criar a próxima" : "Criar a próxima com o pacote"}
+      </a>
+    </div>
+  )
+}
+
 function OfertaDeFotos({ token, oferta }: { token: string; oferta: OfertaFotos | null }) {
   const exemplos = ["/onboarding/casal-1.jpg", "/onboarding/casal-2.jpg", "/onboarding/casal-3.jpg"]
   return (

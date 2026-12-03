@@ -510,7 +510,7 @@ function CheckoutContent() {
 
       {/* Jornada completa */}
       <div className="relative z-10 border-b border-white/[0.06] px-4">
-        {!ehUpgrade && <JourneyProgress current={3} />}
+        {!ehUpgrade && <JourneyProgress current={4} />}
       </div>
 
       {/* Barra superior mobile */}

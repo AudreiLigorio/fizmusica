@@ -12,7 +12,7 @@ import PreparoFlow from "./PreparoFlow"
 import DetalhesPedido from "./DetalhesPedido"
 import AjudaCliente from "./AjudaCliente"
 import EscolherVersao from "./EscolherVersao"
-import VersoesEntregues, { type OfertaFotos } from "./VersoesEntregues"
+import VersoesEntregues, { type OfertaFotos, type OfertaPacote } from "./VersoesEntregues"
 import DatasEspeciais from "./DatasEspeciais"
 import ReferirAmigos from "./ReferirAmigos"
 import MinhasMusicas, { type LibraryTrack } from "./MinhasMusicas"
@@ -76,6 +76,7 @@ type Order = {
   estilo_termo_removido?: string | null
   photoCount?: number
   ofertaFotos?: OfertaFotos | null
+  ofertaPacote?: OfertaPacote | null
   productId?: string | null
   musicStatus?: string | null
   tracks?: { audioId: string; audioUrl: string; imageUrl: string | null; title: string | null; duration: number | null }[] | null
@@ -977,6 +978,7 @@ function MinhaMusicaContent() {
             photoToken={order.photo_token}
             photoCount={order.photoCount}
             ofertaFotos={order.ofertaFotos ?? null}
+            ofertaPacote={order.ofertaPacote ?? null}
             features={order.features ?? TUDO}
             canRevise={!hasRevision && !order.is_revision}
             linkAtivo={order.linkAtivo !== false}

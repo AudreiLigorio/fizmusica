@@ -2,14 +2,20 @@
 
 // Fotos não aparecem aqui de propósito: elas entram DEPOIS do pagamento, na
 // área do cliente. A barra mostra só o que o cliente percorre até comprar.
+//
+// Desde 03/12/2026 são as MESMAS 4 etapas do rótulo "Etapa N de 4" do /criar
+// (história → estilo → letra → pagamento). Antes eram Ocasião · Experiência ·
+// Finalização · Aproveite, e o wizard inteiro ficava no 1: a barra dizia
+// "1 Ocasião" enquanto a página dizia "Etapa 3 de 4 · Sua letra".
+// `current={5}` = tudo concluído (tela de sucesso).
 const STEPS = [
-  { n: 1, label: "Ocasião"     },
-  { n: 2, label: "Experiência" },
-  { n: 3, label: "Finalização" },
-  { n: 4, label: "Aproveite"   },
+  { n: 1, label: "História"  },
+  { n: 2, label: "Estilo"    },
+  { n: 3, label: "Letra"     },
+  { n: 4, label: "Pagamento" },
 ] as const
 
-type JourneyStep = 1 | 2 | 3 | 4
+type JourneyStep = 1 | 2 | 3 | 4 | 5
 
 export default function JourneyProgress({ current }: { current: JourneyStep }) {
   return (
