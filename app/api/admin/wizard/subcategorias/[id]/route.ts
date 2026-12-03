@@ -8,6 +8,8 @@ const schema = z.object({
   slug:       z.string().min(1).regex(/^[a-z0-9-]+$/).optional(),
   active:     z.boolean().optional(),
   sort_order: z.number().int().nonnegative().optional(),
+  // Migração 083: de onde sai o "Só mais uma pergunta" (a IA escolhe uma).
+  perguntas_detalhe: z.array(z.string().trim().min(3).max(160)).max(12).optional(),
 })
 
 export async function PATCH(req: Request, { params }: { params: Promise<{ id: string }> }) {

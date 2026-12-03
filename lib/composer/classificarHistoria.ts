@@ -12,6 +12,11 @@ import { RITMOS } from "@/lib/ritmo"
 //     label inventado ou com acento diferente quebraria o contexto da letra,
 //     o admin e o filtro de ocasião). Número fora da lista = falha.
 //   - uma pergunta extra, só quando a história veio sem detalhe concreto.
+//     Desde 03/12/2026 (migração 083) a IA NÃO escreve a pergunta: escolhe o
+//     CÓDIGO de uma das "perguntas de detalhe" que o Audrei cadastrou no admin
+//     pra subcategoria. As escritas na hora saíam toscas ("Como vocês reagiram
+//     ao descobrir a gravidez ou o que você mais admira nela?" — duas numa).
+//     Subcategoria sem lista = sem pergunta extra.
 //
 // Falhou (Gemini fora, timeout, resposta estranha)? Devolve null e o wizard
 // pede pra pessoa escolher o tema numa lista — nunca trava a jornada.
@@ -38,7 +43,7 @@ export type Classificacao = {
   emocoes: string[]
 }
 
-type Opcao = { context: string; subcategory: string; essenciais: string[] }
+type Opcao = { context: string; subcategory: string; essenciais: string[]; detalhes: string[] }
 
 // Catálogo em memória por 5 min (mesmo prazo do /criar): sem isso cada
 // história esperava uma consulta a mais antes de chegar no Gemini.
@@ -52,6 +57,7 @@ async function opcoesDoCatalogo(): Promise<Opcao[]> {
       context: o.label,
       subcategory: s.label,
       essenciais: s.wizard_questions.filter((q) => q.essencial).map((q) => q.label),
+      detalhes: (s.perguntas_detalhe ?? []).map((x) => x.trim()).filter(Boolean),
     })))
   if (opcoes.length) cacheOpcoes = { em: Date.now(), opcoes }
   return opcoes
@@ -60,16 +66,15 @@ async function opcoesDoCatalogo(): Promise<Opcao[]> {
 const PROMPT = `Você ajuda um site brasileiro que transforma histórias em músicas personalizadas.
 Recebe a história que a pessoa escreveu, o nome de quem vai receber a música, uma dica opcional de ocasião e uma lista NUMERADA de ocasiões.
 
-Responda SOMENTE um JSON: {"opcao": <número>, "pergunta": <texto ou null>, "faltam": [<códigos>], "ritmos": [<números>], "emocoes": [<números>]}
+Responda SOMENTE um JSON: {"opcao": <número>, "pergunta": <código ou null>, "faltam": [<códigos>], "ritmos": [<números>], "emocoes": [<números>]}
 
 "opcao": o número da ocasião da lista que melhor descreve a música. Na dúvida entre parecidas, prefira a mais geral. Se nada encaixar, escolha a que mais se aproxima.
 
-"pergunta": UMA pergunta para enriquecer a letra, OU null.
+"pergunta": o CÓDIGO (D1, D2…) de UMA das PERGUNTAS DE DETALHE listadas abaixo da ocasião que você escolheu, OU null. Nunca escreva uma pergunta: só o código.
 - Use null quando a história já tem detalhes concretos (um momento, um lugar, um jeito da pessoa, algo que viveram).
-- Faça a pergunta quando a história for genérica (ex.: "ela é especial, amo muito").
-- A pergunta pede um detalhe concreto que FALTA, em português do Brasil, tom carinhoso e simples, até 110 caracteres, termina com "?".
-- Use o nome de quem vai receber quando soar natural. Não repita o que a pessoa já contou.
-- Se a ocasião escolhida tem DADOS ESSENCIAIS (listados abaixo dela), não pergunte sobre eles: eles já têm campo próprio.
+- Escolha uma quando a história for genérica (ex.: "ela é especial, amo muito"), a que pede o que MAIS FALTA para a letra.
+- Não escolha pergunta que a história já responde.
+- Ocasião sem perguntas de detalhe → null.
 
 "faltam": dos DADOS ESSENCIAIS listados abaixo da ocasião que você escolheu (códigos E1, E2…), os que a história NÃO responde. Ex.: chá revelação em que a pessoa não disse se é menino ou menina → inclua o código dessa pergunta. Se a história já responde, não inclua. Ocasião sem dados essenciais → [].
 
@@ -103,12 +108,19 @@ export async function classificarHistoria(opts: {
     // Essenciais numerados em sequência única (E1, E2…) pra IA responder
     // códigos, nunca o texto da pergunta — mesmo motivo do número da opção.
     const codigos: { codigo: string; label: string; opcao: number }[] = []
+    // Perguntas de detalhe em outra sequência (D1, D2…), pelo mesmo motivo.
+    const detalhes: { codigo: string; label: string; opcao: number }[] = []
     const lista = opcoes.map((o, i) => {
       const linhas = [`${i + 1}. ${o.context} — ${o.subcategory}`]
       for (const e of o.essenciais) {
         const codigo = `E${codigos.length + 1}`
         codigos.push({ codigo, label: e, opcao: i })
         linhas.push(`   dado essencial ${codigo}: ${e}`)
+      }
+      for (const d of o.detalhes) {
+        const codigo = `D${detalhes.length + 1}`
+        detalhes.push({ codigo, label: d, opcao: i })
+        linhas.push(`   pergunta de detalhe ${codigo}: ${d}`)
       }
       return linhas.join("\n")
     }).join("\n")
@@ -158,9 +170,11 @@ export async function classificarHistoria(opts: {
     const ritmos = daLista(resposta?.ritmos, RITMOS, 3)
     const emocoes = daLista(resposta?.emocoes, EMOCOES, EMOCOES_VISIVEIS)
 
-    let pergunta = typeof resposta?.pergunta === "string" ? resposta.pergunta.trim() : ""
+    // Código de uma pergunta de detalhe DA OCASIÃO ESCOLHIDA. Qualquer outra
+    // coisa (texto inventado, código de outra ocasião) = sem pergunta.
+    const cod = typeof resposta?.pergunta === "string" ? resposta.pergunta.trim().toUpperCase() : ""
+    let pergunta = detalhes.find((d) => d.codigo === cod && d.opcao === n - 1)?.label ?? ""
     if (opts.historia.length > SEM_PERGUNTA_ACIMA_DE) pergunta = ""
-    if (pergunta && !pergunta.endsWith("?")) pergunta += "?"
     if (pergunta.length > PERGUNTA_EXTRA_MAX) pergunta = ""
 
     return { context: escolhida.context, subcategory: escolhida.subcategory, pergunta: pergunta || null, essenciais, ritmos, emocoes }
