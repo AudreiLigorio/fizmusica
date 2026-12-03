@@ -70,6 +70,7 @@ const CSS = `
 @keyframes fm-rv-titulo { from { opacity: 0; transform: scale(.94); } to { opacity: 1; transform: none; } }
 @keyframes fm-rv-cai { 0% { transform: translate3d(0,-12vh,0) rotate(0); opacity: 1; } 85% { opacity: 1; } 100% { transform: translate3d(var(--dx),105vh,0) rotate(var(--rot)); opacity: 0; } }
 @keyframes fm-rv-sobe { 0% { transform: translate3d(0,0,0) scale(.4); opacity: 0; } 15% { opacity: 1; } 100% { transform: translate3d(var(--dx),-70vh,0) scale(1.1); opacity: 0; } }
+.fm-rv-espera { background: radial-gradient(circle at 50% 35%, rgba(240,25,107,0.18), rgba(217,70,239,0.05) 60%, transparent); }
 .fm-rv-coracao { animation: fm-rv-pulsa 1.1s ease-in-out infinite; }
 .fm-rv-anel { animation: fm-rv-anel 1.6s ease-out infinite; }
 .fm-rv-frase { animation: fm-rv-frase .45s ease-out both; }
@@ -103,8 +104,13 @@ export function ComposicaoSuspense({ nome }: { nome: string }) {
   }, [frases.length])
 
   return (
-    <div className="rounded-3xl px-5 py-10 mb-5 text-center relative overflow-hidden"
-         style={{ background: "radial-gradient(circle at 50% 35%, rgba(240,25,107,0.18), rgba(217,70,239,0.05) 60%, transparent)", border: "1px solid rgba(240,25,107,0.28)" }}>
+    // Fundo na classe fm-rv-espera, NUNCA em style inline: o tema claro
+    // esconde (display:none) todo elemento com "radial-gradient" no style —
+    // a regra é pros brilhos decorativos do fundo escuro (globals.css) — e
+    // levava junto este quadro inteiro. A tela da letra ficava vazia enquanto
+    // a IA escrevia (Audrei, 03/12/2026).
+    <div className="fm-rv-espera rounded-3xl px-5 py-10 mb-5 text-center relative overflow-hidden"
+         style={{ border: "1px solid rgba(240,25,107,0.28)" }}>
       <style>{CSS}</style>
       <div className="relative mx-auto mb-6 w-20 h-20 flex items-center justify-center">
         <span className="fm-rv-anel absolute inset-0 rounded-full" style={{ border: "2px solid rgba(240,25,107,0.6)" }} />
