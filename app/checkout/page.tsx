@@ -12,6 +12,9 @@ import { useBloquearCompraNoApp } from "@/lib/canal"
 import { supabase } from "@/lib/supabase"
 import { melhorDesconto } from "@/lib/descontoRegra"
 
+// Campo de WhatsApp opcional antes do Pagar. Desligado em 02/12/2026; ver salvarWhats.
+const PEDIR_WHATS_NO_CHECKOUT = false
+
 function CheckoutContent() {
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -64,6 +67,8 @@ function CheckoutContent() {
   const [emailMsg, setEmailMsg] = useState("")
 
   // WhatsApp opcional (02/12/2026): o wizard deixou de pedir. Aparece aqui
+  // — DESLIGADO em 02/12/2026 a pedido do Audrei (menos campo antes do
+  // Pagar). Reativar: PEDIR_WHATS_NO_CHECKOUT = true.
   // só se o pedido não tem um, e é salvo ao sair do campo, se estiver certo.
   // Serve pra avisar quando a música fica pronta; o link vai pelo e-mail.
   const [whatsPedido, setWhatsPedido] = useState<string | null>(null)
@@ -702,7 +707,7 @@ function CheckoutContent() {
           )}
 
           {/* WhatsApp opcional — só pra quem ainda não deu um */}
-          {(status === "ready" || status === "loading") && whatsPedido === "" && !ehUpgrade && (
+          {PEDIR_WHATS_NO_CHECKOUT && (status === "ready" || status === "loading") && whatsPedido === "" && !ehUpgrade && (
             <div className="mb-4 rounded-2xl border border-white/10 bg-white/[0.03] px-4 py-3">
               <label htmlFor="whats-checkout" className="text-[13px] text-white/60">
                 WhatsApp <span className="text-white/40">(opcional · avisamos quando a música ficar pronta)</span>

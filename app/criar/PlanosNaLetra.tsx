@@ -19,8 +19,8 @@ import type { PlanoResumo } from "./CriarClient"
 //   anúncio/home já vem marcado; sem origem, nenhum vem marcado.
 // - Os detalhes de cada plano abrem AQUI, um de cada vez, com a mesma lista
 //   ✓/✕ da /produtos (lib/planoItens.ts). "Ver como fica" abre por cima.
-// - Contato: só nome e e-mail (o link da música chega no e-mail). WhatsApp é
-//   opcional e fica no pagamento. Pedir contato ANTES da letra afastava gente
+// - Contato: só nome e e-mail (o link da música chega no e-mail). WhatsApp era
+//   opcional no pagamento e está desligado (PEDIR_WHATS_NO_CHECKOUT). Pedir contato ANTES da letra afastava gente
 //   na 1ª tela; aqui é o pico da emoção e o motivo é óbvio.
 
 const fmt = (v: number) => v.toLocaleString("pt-BR", { minimumFractionDigits: 2 })

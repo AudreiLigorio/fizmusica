@@ -230,7 +230,7 @@ Fonte da verdade é o **`orderId`** (não só `localStorage`, que some em navega
 - O botão fixo diz **"Quero ouvir cantada · R$ X →"**. O pedido nasce nesse clique e vai **direto ao /checkout** com o plano escolhido.
 - Nestes casos o pedido ainda passa pela /produtos: pacote escolhido, nenhum plano escolhido, compra bloqueada no app (`useBloquearCompraNoApp`), produto com prazos de entrega ou produto físico. Cupom e crédito continuam funcionando, porque o checkout tem os dois.
 
-**WhatsApp virou opcional** (`lib/validators/order.ts`, que aceita `""`; e o passo 4). No /checkout, se o pedido não tem WhatsApp, aparece um campo opcional "avisamos quando a música ficar pronta". Ele salva ao sair do campo, via `PATCH /api/orders/[id]`.
+**WhatsApp virou opcional** (`lib/validators/order.ts`, que aceita `""`; e o passo 4). No /checkout, se o pedido não tem WhatsApp, aparece um campo opcional "avisamos quando a música ficar pronta". Ele salva ao sair do campo, via `PATCH /api/orders/[id]`. **Desligado em 02/12/2026** (pedido do Audrei: menos campo antes do Pagar) pela constante `PEDIR_WHATS_NO_CHECKOUT` no topo de `app/checkout/page.tsx`; o código ficou, reativar é trocar para `true`. Hoje, portanto, o pedido novo sai sem WhatsApp.
 
 **Na versão B** os dados saíram do fim do wizard (estilo → letra → pagamento). Sessão retomada no passo 4 cai no 5. A versão A segue igual até a fase 2.
 
